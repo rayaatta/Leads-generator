@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#142D30">
+  <title>Follow-ups — Rayaatta Leads</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/logo.svg">
+  <link rel="stylesheet" href="/css/main.css">
+  <link rel="stylesheet" href="/css/components.css">
+  <link rel="stylesheet" href="/css/responsive.css">
+  <link rel="stylesheet" href="/css/polish.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="sidebar" class="sidebar"></aside>
+    <div class="main-area">
+      <header id="topbar" class="topbar"></header>
+      <main class="page-content">
+        <div class="page-header">
+          <div>
+            <h1>Follow-ups</h1>
+            <p>Schedule and track follow-up tasks. Rayaatta Leads reminds you in-app and never sends messages automatically.</p>
+          </div>
+          <div class="page-actions">
+            <a class="btn btn-secondary" href="/leads.html">View leads</a>
+          </div>
+        </div>
+
+        <section class="card mb-3">
+          <div class="card-header">
+            <h2>Schedule a follow-up</h2>
+          </div>
+          <div class="card-body">
+            <form id="followup-form" novalidate>
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="f-lead">Lead <span class="req">*</span></label>
+                  <select class="select" id="f-lead"><option value="">Loading leads…</option></select>
+                  <div class="form-error hidden" id="err-f-lead"></div>
+                </div>
+                <div class="form-group">
+                  <label for="f-title">Title <span class="req">*</span></label>
+                  <input class="input" id="f-title" type="text" maxlength="200" placeholder="e.g. Call back about proposal">
+                  <div class="form-error hidden" id="err-f-title"></div>
+                </div>
+              </div>
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="f-due">Due date &amp; time <span class="req">*</span></label>
+                  <input class="input" id="f-due" type="datetime-local">
+                  <div class="form-error hidden" id="err-f-due"></div>
+                </div>
+                <div class="form-group">
+                  <label for="f-notes">Notes (optional)</label>
+                  <input class="input" id="f-notes" type="text" maxlength="2000" placeholder="Anything to remember">
+                </div>
+              </div>
+              <div id="followup-form-error"></div>
+              <button type="submit" class="btn btn-primary" id="followup-save-btn">Schedule follow-up</button>
+            </form>
+          </div>
+        </section>
+
+        <div id="followups-error"></div>
+
+        <div class="grid-2">
+          <section class="card">
+            <div class="card-header">
+              <h2>Overdue <span class="badge badge-danger" id="count-overdue">0</span></h2>
+            </div>
+            <div class="card-body" id="group-overdue"></div>
+          </section>
+          <section class="card">
+            <div class="card-header">
+              <h2>Due today <span class="badge badge-warning" id="count-due_today">0</span></h2>
+            </div>
+            <div class="card-body" id="group-due_today"></div>
+          </section>
+          <section class="card">
+            <div class="card-header">
+              <h2>Upcoming <span class="badge badge-info" id="count-upcoming">0</span></h2>
+            </div>
+            <div class="card-body" id="group-upcoming"></div>
+          </section>
+          <section class="card">
+            <div class="card-header">
+              <h2>Completed <span class="badge badge-success" id="count-completed">0</span></h2>
+            </div>
+            <div class="card-body" id="group-completed"></div>
+          </section>
+        </div>
+      </main>
+      <footer class="page-footer">Rayaatta Leads — in-app reminders only. Nothing is sent to leads automatically.</footer>
+    </div>
+  </div>
+  <script type="module" src="/js/follow-ups.js"></script>
+</body>
+</html>

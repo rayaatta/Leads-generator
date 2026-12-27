@@ -1,0 +1,96 @@
+/* ==========================================================================
+   Rayaatta Leads — responsive rules (desktop / tablet / mobile)
+   ========================================================================== */
+
+@media (max-width: 1180px) {
+  .metrics-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .grid-sidebar { grid-template-columns: 1fr; }
+  .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 1024px) {
+  .results-grid { grid-template-columns: 1fr; }
+  .metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .quick-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 900px) {
+  /* Sidebar becomes an off-canvas drawer */
+  .sidebar { transform: translateX(-100%); width: var(--sidebar-w) !important; }
+  body.sidebar-open .sidebar { transform: translateX(0); }
+  .main-area { margin-left: 0 !important; }
+  body.sidebar-collapsed .brand-text,
+  body.sidebar-collapsed .nav-label,
+  body.sidebar-collapsed .nav-section-label,
+  body.sidebar-collapsed .sidebar-collapse-btn span { display: initial; }
+  body.sidebar-collapsed .sidebar-brand { justify-content: flex-start; padding: 20px 18px 18px; }
+  body.sidebar-collapsed .nav-link { justify-content: flex-start; padding: 10px 12px; }
+  body.sidebar-collapsed .sidebar-collapse-btn { justify-content: flex-start; }
+  .sidebar-collapse-btn { display: none; }
+  .mobile-menu-btn { display: inline-flex; }
+  .topbar { padding: 0 16px; height: 60px; }
+  .page-content { padding: 18px 16px; }
+  .user-menu-name { display: none; }
+  .page-header h1 { font-size: 1.3rem; }
+}
+
+@media (max-width: 720px) {
+  .grid-2, .grid-3, .grid-sidebar { grid-template-columns: 1fr; }
+  .form-row, .form-row-3 { grid-template-columns: 1fr; }
+  .checkbox-grid { grid-template-columns: 1fr; }
+  .modal-backdrop { padding: 12px; }
+  .modal-body { padding: 16px; }
+  .modal-footer { padding: 12px 16px; }
+  .bar-row { grid-template-columns: 96px minmax(0, 1fr) 30px; }
+  .kv { grid-template-columns: 110px minmax(0, 1fr); }
+  .topbar-subtitle { display: none; }
+}
+
+@media (max-width: 560px) {
+  .metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .metric-card { padding: 12px; }
+  .metric-value { font-size: 1.35rem; }
+  .quick-actions { grid-template-columns: 1fr; }
+  .page-actions { width: 100%; }
+  .page-actions .btn { flex: 1; }
+  .toolbar { padding: 12px; }
+  .toolbar .field { min-width: 0; flex: 1 1 130px; }
+  .toolbar .field.grow { flex-basis: 100%; }
+  .toast-container { left: 12px; right: 12px; bottom: 12px; max-width: none; }
+  .kanban-col { flex-basis: 84vw; width: 84vw; }
+  .card-header { padding: 13px 14px; }
+  .card-body { padding: 14px; }
+  .score-hero { gap: 12px; }
+  .table th, .table td { padding: 9px 9px; }
+}
+
+@media (max-width: 1024px) {
+  .preset-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 720px) {
+  .preset-grid { grid-template-columns: 1fr; }
+  .results-toolbar { align-items: flex-start; }
+  .results-controls { width: 100%; }
+  .skeleton-row { grid-template-columns: 1.5fr 1fr 1fr; }
+  .skeleton-row > :nth-child(n+4) { display: none; }
+  .quick-filters { padding: 10px 12px 2px; }
+  .active-filters { padding: 8px 12px 10px; }
+  .save-search-form .btn { width: 100%; }
+}
+
+@media (max-width: 1024px) {
+  .signals-grid, .query-grid { grid-template-columns: 1fr; }
+  .run-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 560px) {
+  .quick-capture-fab { right: 12px; bottom: 12px; padding: 10px 13px; }
+  .quick-capture-fab span { display: none; }
+}
+
+@media print {
+  .sidebar, .topbar, .page-actions, .btn { display: none !important; }
+  .main-area { margin-left: 0 !important; }
+  body { background: #fff; }
+}

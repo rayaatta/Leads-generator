@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#142D30">
+  <title>Settings — Rayaatta Leads</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/logo.svg">
+  <link rel="stylesheet" href="/css/main.css">
+  <link rel="stylesheet" href="/css/components.css">
+  <link rel="stylesheet" href="/css/responsive.css">
+  <link rel="stylesheet" href="/css/polish.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="sidebar" class="sidebar"></aside>
+    <div class="main-area">
+      <header id="topbar" class="topbar"></header>
+      <main class="page-content">
+        <div class="page-header">
+          <div>
+            <h1>Settings</h1>
+            <p>Your account, local JSON data file status, optional integrations, Ideal Customer Profile and scoring model.</p>
+          </div>
+        </div>
+
+        <div class="stack">
+          <section class="card">
+            <div class="card-header"><h2>Account</h2></div>
+            <div class="card-body" id="account-info"><div class="loading-block"><div class="spinner"></div></div></div>
+          </section>
+
+          <section class="card">
+            <div class="card-header">
+              <h2>Local JSON data store</h2>
+              <span class="small muted">No database or Supabase required</span>
+            </div>
+            <div class="card-body" id="storage-status"><div class="loading-block"><div class="spinner"></div></div></div>
+          </section>
+
+          <section class="card">
+            <div class="card-header">
+              <h2>Integration configuration status</h2>
+              <span class="small muted">Secrets are stored only in server environment variables</span>
+            </div>
+            <div class="card-body" id="config-status"><div class="loading-block"><div class="spinner"></div></div></div>
+          </section>
+
+          <section class="card">
+            <div class="card-header">
+              <div>
+                <h2>Ideal Customer Profile (ICP)</h2>
+                <p class="small muted mb-0">Used to prioritise discovered businesses and to assess service fit in lead scoring.</p>
+              </div>
+            </div>
+            <div class="card-body">
+              <div id="icp-notice"></div>
+              <form id="icp-form" novalidate>
+                <div class="form-group">
+                  <label for="icp-name">Profile name</label>
+                  <input class="input" id="icp-name" type="text" maxlength="120" placeholder="e.g. Kampala retail &amp; health focus" style="max-width:420px">
+                </div>
+
+                <div class="form-group">
+                  <label>Target industries</label>
+                  <div class="checkbox-grid" id="icp-industries"></div>
+                  <div class="form-group mt-1" style="max-width:520px">
+                    <label for="icp-custom-industries" class="small">Additional industries (comma separated, optional)</label>
+                    <input class="input" id="icp-custom-industries" type="text" placeholder="e.g. Bakeries, Printing shops">
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label>Target locations</label>
+                  <div class="checkbox-grid" id="icp-locations"></div>
+                  <div class="form-group mt-1" style="max-width:520px">
+                    <label for="icp-custom-locations" class="small">Additional locations (comma separated, optional)</label>
+                    <input class="input" id="icp-custom-locations" type="text" placeholder="e.g. Entebbe, Mukono">
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label>Preferred business types</label>
+                  <div class="checkbox-grid" id="icp-business-types"></div>
+                </div>
+
+                <div class="form-group">
+                  <label>Target website conditions</label>
+                  <div class="checkbox-grid" id="icp-conditions"></div>
+                </div>
+
+                <div class="form-group">
+                  <label>Target services</label>
+                  <div class="checkbox-grid" id="icp-services"></div>
+                </div>
+
+                <div id="icp-error"></div>
+                <button type="submit" class="btn btn-primary" id="icp-save-btn">Save ICP profile</button>
+              </form>
+            </div>
+          </section>
+
+          <section class="card" id="agent-settings">
+            <div class="card-header">
+              <div>
+                <h2>Daily discovery agent</h2>
+                <p class="small muted mb-0">Schedule automatic multi-source discovery runs (web search, Uganda directories, RSS/intent feeds) and cap how many candidates each run creates.</p>
+              </div>
+              <div class="flex gap-1 items-center flex-wrap">
+                <button type="button" class="btn btn-primary btn-sm" id="settings-run-now-btn">Run Agent Now</button>
+                <a class="btn btn-ghost btn-sm" href="/signals.html">Signals Inbox</a>
+              </div>
+            </div>
+            <div class="card-body">
+              <div id="settings-agent-summary" class="mb-2"></div>
+              <div id="settings-agent-settings"><div class="loading-block"><div class="spinner"></div></div></div>
+            </div>
+          </section>
+
+          <section class="card" id="bookmarklet-settings">
+            <div class="card-header">
+              <div>
+                <h2>Browser bookmarklet</h2>
+                <p class="small muted mb-0">Add a one-click capture button to your bookmarks bar. It opens Quick-Capture pre-filled with the current page URL, title and any highlighted text.</p>
+              </div>
+            </div>
+            <div class="card-body">
+              <div id="settings-bookmarklet-box"></div>
+              <p class="small muted mt-2 mb-0">You can also open Quick-Capture from the floating button on any page in the app.</p>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-header"><h2>Opportunity scoring weights</h2></div>
+            <div class="card-body" id="scoring-weights">
+              <div class="loading-block"><div class="spinner"></div></div>
+            </div>
+          </section>
+        </div>
+      </main>
+      <footer class="page-footer">Rayaatta Leads — internal tool for Rayaatta Web Studio.</footer>
+    </div>
+  </div>
+  <script type="module" src="/js/settings.js"></script>
+</body>
+</html>

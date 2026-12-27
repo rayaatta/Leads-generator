@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#142D30">
+  <title>Lead profile — Rayaatta Leads</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/logo.svg">
+  <link rel="stylesheet" href="/css/main.css">
+  <link rel="stylesheet" href="/css/components.css">
+  <link rel="stylesheet" href="/css/responsive.css">
+  <link rel="stylesheet" href="/css/polish.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="sidebar" class="sidebar"></aside>
+    <div class="main-area">
+      <header id="topbar" class="topbar"></header>
+      <main class="page-content">
+        <div class="page-header">
+          <div>
+            <a href="/leads.html" class="small" id="back-link">← Back to leads</a>
+            <h1 id="lead-name">Loading lead…</h1>
+            <div class="flex gap-1 items-center flex-wrap mt-1" id="lead-badges"></div>
+          </div>
+          <div class="page-actions" id="lead-actions" style="display:none">
+            <button type="button" class="btn btn-secondary" id="edit-lead-btn">Edit lead</button>
+            <button type="button" class="btn btn-secondary" id="archive-lead-btn">Archive</button>
+            <button type="button" class="btn btn-danger-soft" id="suppress-lead-btn">Mark Do Not Contact</button>
+          </div>
+        </div>
+
+        <div id="lead-error"></div>
+        <div class="loading-block" id="lead-loading"><div class="spinner"></div><div class="mt-1">Loading lead profile…</div></div>
+
+        <div class="grid-sidebar hidden" id="lead-content">
+          <div class="stack">
+            <!-- Business information -->
+            <section class="card">
+              <div class="card-header">
+                <h2>Business information</h2>
+                <span class="small muted" id="lead-source-label"></span>
+              </div>
+              <div class="card-body">
+                <dl class="kv" id="lead-info"></dl>
+                <div id="lead-duplicates" class="mt-2"></div>
+              </div>
+            </section>
+
+            <!-- Decision-maker and contact verification -->
+            <section class="card" id="decision-maker-card">
+              <div class="card-header">
+                <div>
+                  <h2>Decision-maker research</h2>
+                  <p class="small muted mb-0">Record a relevant person only when a public source supports the name and role.</p>
+                </div>
+              </div>
+              <div class="card-body">
+                <form id="decision-maker-form" novalidate>
+                  <div class="form-row">
+                    <div class="form-group">
+                      <label for="dm-name">Name</label>
+                      <input class="input" id="dm-name" maxlength="150" placeholder="Business owner or contact person">
+                    </div>
+                    <div class="form-group">
+                      <label for="dm-title">Role / title</label>
+                      <input class="input" id="dm-title" maxlength="120" placeholder="e.g. Owner, Managing Director">
+                    </div>
+                  </div>
+                  <div class="form-group">
+                    <label for="dm-source">Public source URL</label>
+                    <input class="input" id="dm-source" type="url" maxlength="500" placeholder="https://…">
+                    <div class="form-hint">Use a company page, official directory or other legitimate public source. Do not guess personal details.</div>
+                  </div>
+                  <div class="form-row">
+                    <div class="form-group">
+                      <label for="dm-verified">Person / role verified on</label>
+                      <input class="input" id="dm-verified" type="date">
+                    </div>
+                    <div class="form-group">
+                      <label for="contact-verified">Phone / email verified on</label>
+                      <input class="input" id="contact-verified" type="date">
+                    </div>
+                  </div>
+                  <div id="decision-maker-error"></div>
+                  <button type="submit" class="btn btn-secondary" id="decision-maker-save-btn">Save contact research</button>
+                </form>
+              </div>
+            </section>
+
+            <!-- Website & research assessment -->
+            <section class="card" id="assessment-card">
+              <div class="card-header">
+                <div>
+                  <h2>Website &amp; research assessment</h2>
+                  <p class="small muted mb-0">Run a public homepage check, then confirm any customer-facing issues manually before using them in outreach.</p>
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm" id="run-website-audit-btn">Run homepage audit</button>
+              </div>
+              <div class="card-body">
+                <div id="website-audit-result" class="website-audit-result" aria-live="polite"></div>
+                <form id="assessment-form" novalidate>
+                  <div class="form-row">
+                    <div class="form-group">
+                      <label for="a-website_status">Website status</label>
+                      <select class="select" id="a-website_status">
+                        <option value="not_verified">Not yet verified</option>
+                        <option value="no_website">No website (verified)</option>
+                        <option value="exists">Website exists</option>
+                        <option value="needs_improvement">Website needs improvement</option>
+                        <option value="unavailable">Website unavailable</option>
+                      </select>
+                    </div>
+                    <div class="form-group">
+                      <label for="a-verified_at">Date verified</label>
+                      <input class="input" id="a-verified_at" type="date">
+                      <div class="form-hint">Set this when you have personally checked the details. Unverified observations score 0.</div>
+                    </div>
+                  </div>
+
+                  <div class="form-group">
+                    <label>Observed issues (only tick what you actually saw)</label>
+                    <div class="checkbox-grid" id="a-checkboxes">
+                      <label class="check-item"><input type="checkbox" data-key="mobile_usability"><span>Mobile usability problems</span></label>
+                      <label class="check-item"><input type="checkbox" data-key="outdated_design"><span>Outdated design</span></label>
+                      <label class="check-item"><input type="checkbox" data-key="difficult_navigation"><span>Difficult navigation</span></label>
+                      <label class="check-item"><input type="checkbox" data-key="missing_business_info"><span>Important business info hard to find</span></label>
+                      <label class="check-item"><input type="checkbox" data-key="missing_contact_options"><span>No clear customer enquiry option</span></label>
+                      <label class="check-item"><input type="checkbox" data-key="no_product_catalogue"><span>No product / service catalogue</span></label>
+                      <label class="check-item"><input type="checkbox" data-key="poor_service_presentation"><span>Poor service presentation</span></label>
+                      <label class="check-item"><input type="checkbox" data-key="performance_concerns"><span>Performance concerns</span></label>
+                      <label class="check-item"><input type="checkbox" data-key="other"><span>Other issue</span></label>
+                    </div>
+                  </div>
+
+                  <div class="form-group">
+                    <label for="a-assessment_notes">Assessment notes</label>
+                    <textarea class="textarea" id="a-assessment_notes" maxlength="3000" placeholder="Record exactly what you observed and where (e.g. page checked, date, specific issues)."></textarea>
+                  </div>
+
+                  <div id="assessment-error"></div>
+                  <button type="submit" class="btn btn-primary" id="assessment-save-btn">Save assessment &amp; recalculate score</button>
+                </form>
+              </div>
+            </section>
+
+            <!-- AI Outreach Assistant -->
+            <section class="card" id="outreach-card">
+              <div class="card-header">
+                <div>
+                  <h2>AI outreach assistant</h2>
+                  <p class="small muted mb-0">Drafts are suggestions only. Nothing is ever sent automatically — review and edit before contacting the business.</p>
+                </div>
+                <span class="badge badge-outline" id="draft-provider-badge">No draft yet</span>
+              </div>
+              <div class="card-body">
+                <div id="outreach-notice"></div>
+                <div class="flex gap-1 items-center flex-wrap mb-2">
+                  <button type="button" class="btn btn-primary" id="generate-draft-btn">Generate outreach drafts</button>
+                  <span class="small muted">Uses verified business details, research notes, your ICP and the most relevant concept portfolio example.</span>
+                </div>
+                <div id="draft-error"></div>
+                <div id="draft-area"></div>
+              </div>
+            </section>
+
+            <!-- Contact history -->
+            <section class="card">
+              <div class="card-header">
+                <h2>Contact history &amp; activity</h2>
+              </div>
+              <div class="card-body">
+                <form id="activity-form" class="mb-3" novalidate>
+                  <div class="form-row-3">
+                    <div class="form-group">
+                      <label for="act-type">Activity type</label>
+                      <select class="select" id="act-type">
+                        <option value="note">Note</option>
+                        <option value="call">Phone call</option>
+                        <option value="whatsapp">WhatsApp message</option>
+                        <option value="email">Email</option>
+                        <option value="meeting">Meeting</option>
+                        <option value="proposal">Proposal sent</option>
+                        <option value="other">Other</option>
+                      </select>
+                    </div>
+                    <div class="form-group" style="grid-column: span 2">
+                      <label for="act-description">Description <span class="req">*</span></label>
+                      <input class="input" id="act-description" type="text" maxlength="3000" placeholder="e.g. Called owner, asked for website details">
+                    </div>
+                  </div>
+                    <div id="activity-error"></div>
+                  <button type="submit" class="btn btn-secondary" id="activity-save-btn">Log activity</button>
+                  <span class="small muted" style="margin-left:8px">Logging a call, WhatsApp, email or meeting updates “Last contact”.</span>
+                </form>
+                <div class="divider"></div>
+                <form id="outcome-form" class="mb-3" novalidate>
+                  <h3 class="section-title">Record what happened</h3>
+                  <p class="small muted">This helps Rayaatta learn which sources and business types produce real conversations. It does not send messages.</p>
+                  <div class="form-row">
+                    <div class="form-group">
+                      <label for="outcome-value">Sales outcome <span class="req">*</span></label>
+                      <select class="select" id="outcome-value" required>
+                        <option value="positive_reply">Positive reply</option>
+                        <option value="meeting_booked">Meeting booked</option>
+                        <option value="proposal_requested">Proposal requested</option>
+                        <option value="won">Won</option>
+                        <option value="not_interested">Not interested</option>
+                        <option value="no_response">No response</option>
+                        <option value="bad_contact">Bad contact details</option>
+                        <option value="not_fit">Not a fit</option>
+                      </select>
+                    </div>
+                    <div class="form-group">
+                      <label for="outcome-channel">Contact channel</label>
+                      <select class="select" id="outcome-channel">
+                        <option value="">Not specified</option>
+                        <option value="whatsapp">WhatsApp</option>
+                        <option value="email">Email</option>
+                        <option value="phone">Phone</option>
+                        <option value="meeting">Meeting</option>
+                        <option value="referral">Referral</option>
+                        <option value="other">Other</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="form-group">
+                    <label for="outcome-reason">Reason / context</label>
+                    <input class="input" id="outcome-reason" maxlength="500" placeholder="e.g. Asked for a quote; timing not right">
+                  </div>
+                  <div class="form-group">
+                    <label for="outcome-notes">Notes</label>
+                    <textarea class="textarea" id="outcome-notes" maxlength="2000" rows="2" placeholder="What happened? Any next step or objection?"></textarea>
+                  </div>
+                  <div id="outcome-error"></div>
+                  <button type="submit" class="btn btn-primary" id="outcome-save-btn">Save outcome</button>
+                </form>
+                <div id="activity-list"></div>
+              </div>
+            </section>
+          </div>
+
+          <div class="stack">
+            <!-- Opportunity score -->
+            <section class="card">
+              <div class="card-header">
+                <h2>Opportunity score</h2>
+                <button type="button" class="btn btn-ghost btn-sm" id="recalc-score-btn">Recalculate</button>
+              </div>
+              <div class="card-body" id="score-card"></div>
+            </section>
+
+            <!-- Intent signal -->
+            <section class="card" id="intent-card">
+              <div class="card-header">
+                <h2>Intent signal</h2>
+                <span class="small muted">Why it matched</span>
+              </div>
+              <div class="card-body" id="intent-card-body">
+                <p class="small muted mb-0">Loading intent signal…</p>
+              </div>
+            </section>
+
+            <!-- Five-part sales intelligence -->
+            <section class="card" id="sales-intelligence-card">
+              <div class="card-header">
+                <div>
+                  <h2>Sales intelligence</h2>
+                  <p class="small muted mb-0">A service-specific opportunity score, with buying intent kept separate from website need.</p>
+                </div>
+                <button type="button" class="btn btn-ghost btn-sm" id="recalc-intelligence-btn">Refresh</button>
+              </div>
+              <div class="card-body" id="sales-intelligence-body">
+                <p class="small muted mb-0">Loading intelligence…</p>
+              </div>
+            </section>
+
+            <!-- Stage & proposal -->
+            <section class="card">
+              <div class="card-header">
+                <h2>Pipeline &amp; proposal</h2>
+              </div>
+              <div class="card-body">
+                <div class="form-group">
+                  <label for="stage-select">Lead stage</label>
+                  <div class="flex gap-1">
+                    <select class="select" id="stage-select"></select>
+                    <button type="button" class="btn btn-primary" id="stage-save-btn">Save</button>
+                  </div>
+                  <div class="form-hint" id="stage-hint"></div>
+                </div>
+                <div class="divider"></div>
+                <form id="proposal-form" novalidate>
+                  <div class="form-group">
+                    <label for="proposal-amount">Proposal amount (UGX)</label>
+                    <input class="input" id="proposal-amount" type="number" min="0" step="0.01" placeholder="e.g. 1500000">
+                  </div>
+                  <div class="form-group">
+                    <label for="proposal-notes">Proposal notes</label>
+                    <textarea class="textarea" id="proposal-notes" maxlength="3000" placeholder="Scope, timeline, agreed price, links to proposal."></textarea>
+                  </div>
+                  <button type="submit" class="btn btn-secondary" id="proposal-save-btn">Save proposal info</button>
+                </form>
+              </div>
+            </section>
+
+            <!-- Follow-ups -->
+            <section class="card">
+              <div class="card-header">
+                <h2>Follow-ups</h2>
+                <a class="btn btn-ghost btn-sm" href="/follow-ups.html">All follow-ups</a>
+              </div>
+              <div class="card-body">
+                <div id="followups-list"></div>
+                <div class="divider"></div>
+                <form id="lead-followup-form" novalidate>
+                  <div class="form-group">
+                    <label for="fu-title">New follow-up title <span class="req">*</span></label>
+                    <input class="input" id="fu-title" type="text" maxlength="200" placeholder="e.g. Send proposal reminder">
+                  </div>
+                  <div class="form-group">
+                    <label for="fu-due">Due date &amp; time <span class="req">*</span></label>
+                    <input class="input" id="fu-due" type="datetime-local">
+                  </div>
+                  <div class="form-group">
+                    <label for="fu-notes">Notes</label>
+                    <textarea class="textarea" id="fu-notes" maxlength="2000" style="min-height:60px"></textarea>
+                  </div>
+                  <div id="followup-error"></div>
+                  <button type="submit" class="btn btn-secondary" id="lead-followup-save-btn">Schedule follow-up</button>
+                </form>
+              </div>
+            </section>
+
+            <!-- Record meta -->
+            <section class="card">
+              <div class="card-header">
+                <h2>Record details</h2>
+              </div>
+              <div class="card-body">
+                <dl class="kv" id="lead-meta"></dl>
+              </div>
+            </section>
+          </div>
+        </div>
+      </main>
+      <footer class="page-footer">Rayaatta Leads — internal CRM for Rayaatta Web Studio.</footer>
+    </div>
+  </div>
+  <script type="module" src="/js/lead-details.js"></script>
+</body>
+</html>

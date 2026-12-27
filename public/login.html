@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#142D30">
+  <meta name="description" content="Sign in to Rayaatta Leads, your business discovery and CRM workspace.">
+  <title>Sign in — Rayaatta Leads</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/logo.svg">
+  <link rel="stylesheet" href="/css/main.css">
+  <link rel="stylesheet" href="/css/components.css">
+  <link rel="stylesheet" href="/css/responsive.css">
+  <link rel="stylesheet" href="/css/polish.css">
+</head>
+<body class="auth-body">
+  <main class="auth-layout">
+    <section class="auth-story" aria-labelledby="auth-story-heading">
+      <div class="auth-brand">
+        <div class="brand-mark" aria-hidden="true">RL</div>
+        <div class="auth-brand-text">
+          <strong>RAYAATTA LEADS</strong>
+          <span>Rayaatta Web Studio</span>
+        </div>
+      </div>
+
+      <div class="auth-story-content">
+        <span class="auth-eyebrow">A more focused way to find work</span>
+        <h2 id="auth-story-heading">Better prospects.<br>Better first<br>conversations.</h2>
+        <p>One workspace to discover promising businesses, understand the opportunity, and keep every follow-up on track.</p>
+        <div class="auth-steps" aria-label="Workspace workflow">
+          <div class="auth-step"><span class="auth-step-num">01</span><span>Find businesses worth approaching</span></div>
+          <div class="auth-step"><span class="auth-step-num">02</span><span>Review the evidence and qualify the fit</span></div>
+          <div class="auth-step"><span class="auth-step-num">03</span><span>Turn research into consistent follow-through</span></div>
+        </div>
+      </div>
+
+      <div class="auth-story-foot">Built for thoughtful prospecting in Kampala and beyond.</div>
+    </section>
+
+    <section class="auth-main" aria-label="Account sign in">
+      <div class="auth-wrap">
+        <div class="auth-card">
+          <div id="auth-notice" aria-live="polite"></div>
+
+          <div class="tabs" role="tablist" aria-label="Account access">
+            <button type="button" class="tab-btn active" id="tab-login" role="tab" aria-selected="true" aria-controls="auth-form">Sign in</button>
+            <button type="button" class="tab-btn" id="tab-signup" role="tab" aria-selected="false" aria-controls="auth-form">Create account</button>
+          </div>
+
+          <h1 id="auth-heading">Welcome back</h1>
+          <p class="muted" id="auth-subheading">Sign in to manage your leads, pipeline and follow-ups.</p>
+
+          <form id="auth-form" novalidate>
+            <div class="form-group hidden" id="name-group">
+              <label for="auth-name">Full name <span class="req">*</span></label>
+              <input class="input" id="auth-name" name="name" type="text" autocomplete="name" maxlength="100" placeholder="e.g. Rayaatta Studio Owner">
+              <div class="form-error hidden" id="err-name"></div>
+            </div>
+
+            <div class="form-group">
+              <label for="auth-email">Email address <span class="req">*</span></label>
+              <input class="input" id="auth-email" name="email" type="email" autocomplete="email" maxlength="254" placeholder="you@example.com" required>
+              <div class="form-error hidden" id="err-email"></div>
+            </div>
+
+            <div class="form-group">
+              <label for="auth-password">Password <span class="req">*</span></label>
+              <input class="input" id="auth-password" name="password" type="password" autocomplete="current-password" minlength="8" maxlength="128" placeholder="At least 8 characters" required>
+              <div class="form-hint" id="password-hint">Use at least 8 characters.</div>
+              <div class="form-error hidden" id="err-password"></div>
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-block" id="auth-submit">Sign in</button>
+          </form>
+
+          <div class="divider"></div>
+          <p class="small muted auth-local-note">Accounts are stored locally with hashed passwords in the app's JSON data file. No external database account is required.</p>
+        </div>
+
+        <div class="auth-footer">Rayaatta Leads <span aria-hidden="true">·</span> Lead research and CRM for Rayaatta Web Studio.</div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="/js/auth.js"></script>
+</body>
+</html>

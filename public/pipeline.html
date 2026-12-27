@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#142D30">
+  <title>Pipeline — Rayaatta Leads</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/logo.svg">
+  <link rel="stylesheet" href="/css/main.css">
+  <link rel="stylesheet" href="/css/components.css">
+  <link rel="stylesheet" href="/css/responsive.css">
+  <link rel="stylesheet" href="/css/polish.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="sidebar" class="sidebar"></aside>
+    <div class="main-area">
+      <header id="topbar" class="topbar"></header>
+      <main class="page-content">
+        <div class="page-header">
+          <div>
+            <h1>Pipeline</h1>
+            <p>Drag lead cards between stages, or use the stage menu on each card. Every change is saved to the database immediately.</p>
+          </div>
+          <div class="page-actions">
+            <a class="btn btn-secondary" href="/leads.html">Table view</a>
+            <a class="btn btn-primary" href="/discover.html">Find businesses</a>
+          </div>
+        </div>
+
+        <div id="pipeline-notice"></div>
+        <div id="pipeline-error"></div>
+        <div class="kanban-board" id="kanban-board">
+          <div class="loading-block" style="width:100%"><div class="spinner"></div><div class="mt-1">Loading pipeline…</div></div>
+        </div>
+      </main>
+      <footer class="page-footer">Rayaatta Leads — internal CRM for Rayaatta Web Studio.</footer>
+    </div>
+  </div>
+  <script type="module" src="/js/pipeline.js"></script>
+</body>
+</html>

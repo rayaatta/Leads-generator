@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#142D30">
+  <meta name="description" content="Rayaatta Leads — discover, qualify and manage business prospects in one focused workspace.">
+  <title>Overview — Rayaatta Leads</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/logo.svg">
+  <link rel="stylesheet" href="/css/main.css">
+  <link rel="stylesheet" href="/css/components.css">
+  <link rel="stylesheet" href="/css/responsive.css">
+  <link rel="stylesheet" href="/css/polish.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="sidebar" class="sidebar" aria-label="Application sidebar"></aside>
+    <div class="main-area">
+      <header id="topbar" class="topbar"></header>
+      <main class="page-content">
+        <div class="page-header">
+          <div>
+            <span class="page-kicker">YOUR SALES WORKSPACE</span>
+            <h1>Turn good prospects into great clients.</h1>
+            <p>Find businesses with a clear opportunity, understand why they are a fit, then keep every next step moving.</p>
+          </div>
+          <div class="page-actions">
+            <button type="button" class="btn btn-primary" id="dash-run-now-btn">Run discovery agent</button>
+            <a class="btn btn-secondary" href="/discover.html">Find businesses</a>
+            <a class="btn btn-secondary" href="/imports.html">Import leads</a>
+          </div>
+        </div>
+
+        <nav class="workflow-strip" aria-label="Lead generation workflow">
+          <a class="workflow-card" href="/discover.html">
+            <span class="workflow-number">01</span>
+            <span class="workflow-copy"><strong>Find businesses</strong><span>Search by category and area</span></span>
+            <span class="workflow-arrow" aria-hidden="true">↗</span>
+          </a>
+          <a class="workflow-card" href="/signals.html">
+            <span class="workflow-number">02</span>
+            <span class="workflow-copy"><strong>Review signals</strong><span>See why each lead surfaced</span></span>
+            <span class="workflow-arrow" aria-hidden="true">↗</span>
+          </a>
+          <a class="workflow-card" href="/leads.html">
+            <span class="workflow-number">03</span>
+            <span class="workflow-copy"><strong>Qualify &amp; organise</strong><span>Keep the best prospects close</span></span>
+            <span class="workflow-arrow" aria-hidden="true">↗</span>
+          </a>
+          <a class="workflow-card" href="/follow-ups.html">
+            <span class="workflow-number">04</span>
+            <span class="workflow-copy"><strong>Follow through</strong><span>Never lose the next action</span></span>
+            <span class="workflow-arrow" aria-hidden="true">↗</span>
+          </a>
+        </nav>
+
+        <div id="dashboard-error"></div>
+
+        <section class="card" id="dashboard-agent">
+          <div class="card-header">
+            <div>
+              <h2>Daily discovery agent</h2>
+              <p class="small muted mb-0">Searches approved sources for relevant businesses and fresh intent signals. Review promising finds before adding them to your CRM.</p>
+            </div>
+            <a class="btn btn-secondary btn-sm" href="/signals.html">Review signals</a>
+          </div>
+          <div class="card-body">
+            <div class="grid-2">
+              <div>
+                <h3 class="section-title">Latest run</h3>
+                <div id="dash-agent-summary"><div class="loading-block"><div class="spinner"></div><div class="mt-1">Loading agent activity…</div></div></div>
+              </div>
+              <div>
+                <h3 class="section-title">Run schedule</h3>
+                <div id="dash-agent-settings"><div class="loading-block"><div class="spinner"></div><div class="mt-1">Loading schedule…</div></div></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section aria-label="Pipeline summary">
+          <div class="section-heading-row">
+            <div>
+              <h2 class="section-heading">Pipeline snapshot</h2>
+              <p class="small muted mb-0">A live view of your saved leads and outstanding follow-ups.</p>
+            </div>
+            <a class="btn btn-ghost btn-sm" href="/pipeline.html">Open pipeline ↗</a>
+          </div>
+          <div class="metrics-grid" id="metrics-grid">
+            <div class="loading-block" style="grid-column:1/-1"><div class="spinner"></div><div class="mt-1">Loading pipeline snapshot…</div></div>
+          </div>
+        </section>
+
+        <div class="grid-sidebar dashboard-lower-grid">
+          <div class="stack">
+            <section class="card">
+              <div class="card-header">
+                <h2>Lead progression</h2>
+                <a class="btn btn-ghost btn-sm" href="/pipeline.html">View stages</a>
+              </div>
+              <div class="card-body" id="stage-chart">
+                <div class="loading-block"><div class="spinner"></div></div>
+              </div>
+            </section>
+
+            <section class="card">
+              <div class="card-header">
+                <h2>Recently added</h2>
+                <a class="btn btn-ghost btn-sm" href="/leads.html">All leads</a>
+              </div>
+              <div class="card-body" id="recent-leads">
+                <div class="loading-block"><div class="spinner"></div></div>
+              </div>
+            </section>
+          </div>
+
+          <div class="stack">
+            <section class="card">
+              <div class="card-header">
+                <h2>Upcoming follow-ups</h2>
+                <a class="btn btn-ghost btn-sm" href="/follow-ups.html">Manage</a>
+              </div>
+              <div class="card-body" id="upcoming-followups">
+                <div class="loading-block"><div class="spinner"></div></div>
+              </div>
+            </section>
+
+            <section class="card">
+              <div class="card-header"><h2>Recent activity</h2></div>
+              <div class="card-body" id="recent-activity">
+                <div class="loading-block"><div class="spinner"></div></div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </main>
+      <footer class="page-footer">Rayaatta Leads <span aria-hidden="true">·</span> Internal workspace for Rayaatta Web Studio, Kampala.</footer>
+    </div>
+  </div>
+  <script type="module" src="/js/dashboard.js"></script>
+</body>
+</html>

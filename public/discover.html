@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#142D30">
+  <title>Discover Businesses — Rayaatta Leads</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/logo.svg">
+  <link rel="stylesheet" href="/css/main.css">
+  <link rel="stylesheet" href="/css/components.css">
+  <link rel="stylesheet" href="/css/responsive.css">
+  <link rel="stylesheet" href="/css/polish.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="sidebar" class="sidebar"></aside>
+    <div class="main-area">
+      <header id="topbar" class="topbar"></header>
+      <main class="page-content">
+        <div class="page-header">
+          <div>
+            <h1>Discover businesses</h1>
+            <p>Search for Kampala businesses that may need a website, redesign or online catalogue, or add a business you already know about.</p>
+          </div>
+          <div class="page-actions">
+            <button type="button" class="btn btn-primary" id="ms-run-now-btn">Run Agent Now</button>
+            <a class="btn btn-secondary" href="/signals.html">Signals Inbox</a>
+            <a class="btn btn-secondary" href="/imports.html">Import CSV instead</a>
+          </div>
+        </div>
+
+        <div class="stack">
+          <!-- Multi-source discovery: daily agent, web queries, directory importer, bookmarklet -->
+          <section class="card" id="agent">
+            <div class="card-header">
+              <div>
+                <h2>Daily discovery agent &amp; multi-source search</h2>
+                <p class="small muted mb-0">Zero paid APIs required. Run the agent on demand or on a daily schedule, launch Uganda web queries, import public directory listings and capture pages with the bookmarklet.</p>
+              </div>
+              <a class="btn btn-secondary btn-sm" href="/signals.html"><span>Review signals</span></a>
+            </div>
+            <div class="card-body">
+              <div class="grid-2">
+                <div>
+                  <h3 class="section-title">Agent run</h3>
+                  <div id="ms-agent-summary"><div class="loading-block"><div class="spinner"></div></div></div>
+                </div>
+                <div>
+                  <h3 class="section-title">Daily run settings</h3>
+                  <div id="ms-agent-settings"><div class="loading-block"><div class="spinner"></div></div></div>
+                </div>
+              </div>
+
+              <div class="divider"></div>
+
+              <div id="web-queries">
+                <div class="section-heading">
+                  <div>
+                    <h3 class="section-title">One-click Uganda web searches</h3>
+                    <p class="small muted mb-0">Open any query in Google, DuckDuckGo or Bing. Found something? Use Quick-Capture or the bookmarklet to turn it into a signal.</p>
+                  </div>
+                </div>
+                <div class="query-grid" id="ms-query-grid"><div class="loading-block"><div class="spinner"></div></div></div>
+              </div>
+
+              <div class="divider"></div>
+
+              <div id="directory-import">
+                <div class="section-heading">
+                  <div>
+                    <h3 class="section-title">Directory URL importer</h3>
+                    <p class="small muted mb-0">Paste public Uganda directory or classified listing URLs (one per line). The backend reads the public title, description and contact links, and flags missing or broken websites.</p>
+                  </div>
+                </div>
+                <form id="ms-directory-form" novalidate>
+                  <div class="form-group">
+                    <label for="ms-directory-urls">Listing URLs</label>
+                    <textarea class="textarea" id="ms-directory-urls" rows="4" placeholder="https://www.yellowpages.co.ug/…&#10;https://jiji.ug/…"></textarea>
+                    <div class="form-hint">Up to 20 public http(s) URLs at a time. Login-gated or social pages should be captured as text instead.</div>
+                  </div>
+                  <div id="ms-directory-error"></div>
+                  <button type="submit" class="btn btn-primary" id="ms-directory-import-btn">Import listings</button>
+                </form>
+                <div id="ms-directory-results" class="mt-3" aria-live="polite"></div>
+              </div>
+
+              <div class="divider"></div>
+
+              <div id="bookmarklet">
+                <div class="section-heading">
+                  <div>
+                    <h3 class="section-title">Browser bookmarklet</h3>
+                    <p class="small muted mb-0">Capture any page or highlighted post into your Signals Inbox from anywhere on the web.</p>
+                  </div>
+                </div>
+                <div id="bookmarklet-box"></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Method A: Google Places discovery -->
+          <section class="card" id="discovery">
+            <div class="card-header">
+              <div>
+                <h2>Method A — Google Places search</h2>
+                <p class="small muted mb-0">Uses Google Places API (New) Text Search through the backend. Results are temporary and are not copied into your CRM automatically.</p>
+              </div>
+              <span class="badge badge-outline" id="discovery-status-badge">Checking…</span>
+            </div>
+            <div class="card-body">
+              <div id="discovery-setup"></div>
+
+              <div class="preset-section" id="preset-section">
+                <div class="section-heading">
+                  <div>
+                    <h3 class="section-title">Quick-pick searches</h3>
+                    <p class="small muted mb-0">Pick a ready-made category and Kampala neighbourhood to search immediately. You can still fine-tune below.</p>
+                  </div>
+                  <button type="button" class="btn btn-ghost btn-sm" id="clear-preset-btn" hidden>Clear selection</button>
+                </div>
+                <div class="preset-grid" id="discovery-presets" role="group" aria-label="Quick-pick discovery searches"></div>
+                <div class="preset-hint small muted" id="preset-hint" aria-live="polite"></div>
+                <details class="qualification-guide" id="qualification-guide">
+                  <summary>How results are prioritised &amp; qualified</summary>
+                  <div id="qualification-guide-body" class="small muted"></div>
+                </details>
+              </div>
+
+              <form id="discovery-form" novalidate>
+                <div class="form-row-3">
+                  <div class="form-group">
+                    <label for="d-category">Category <span class="req">*</span></label>
+                    <select class="select" id="d-category" name="category"></select>
+                    <div class="form-error hidden" id="err-d-category"></div>
+                  </div>
+                  <div class="form-group">
+                    <label for="d-location">Location <span class="req">*</span></label>
+                    <select class="select" id="d-location" name="location"></select>
+                    <div class="form-error hidden" id="err-d-location"></div>
+                  </div>
+                  <div class="form-group hidden" id="d-custom-category-group">
+                    <label for="d-custom-category">Custom category term <span class="req">*</span></label>
+                    <input class="input" id="d-custom-category" type="text" maxlength="120" placeholder="e.g. bakeries">
+                    <div class="form-error hidden" id="err-d-custom-category"></div>
+                  </div>
+                  <div class="form-group hidden" id="d-custom-location-group">
+                    <label for="d-custom-location">Custom location <span class="req">*</span></label>
+                    <input class="input" id="d-custom-location" type="text" maxlength="120" placeholder="e.g. Entebbe Road">
+                    <div class="form-error hidden" id="err-d-custom-location"></div>
+                  </div>
+                </div>
+                <div class="flex gap-1 items-center flex-wrap">
+                  <button type="submit" class="btn btn-primary" id="discovery-search-btn">Search businesses</button>
+                  <span class="small muted">No scraping — only the official Google Places API is used. Verify each result independently before saving it to your CRM.</span>
+                </div>
+              </form>
+              <div class="saved-search-panel" id="saved-searches-section">
+                <div class="section-heading">
+                  <div>
+                    <h3 class="section-title">Saved searches</h3>
+                    <p class="small muted mb-0">Save a category/location search to re-run it later. Only the search terms and result counts are stored — never Google Places results.</p>
+                  </div>
+                </div>
+                <form id="save-search-form" class="save-search-form" novalidate>
+                  <div class="form-group">
+                    <label for="save-search-name">Name this search</label>
+                    <input class="input" id="save-search-name" type="text" maxlength="120" placeholder="e.g. Ntinda pharmacies weekly sweep">
+                    <div class="form-error hidden" id="err-save-search-name"></div>
+                  </div>
+                  <button type="submit" class="btn btn-secondary" id="save-search-btn">Save current search</button>
+                </form>
+                <div id="saved-searches-error"></div>
+                <div id="saved-searches-list" class="saved-searches-list"></div>
+              </div>
+              <div id="discovery-error" class="mt-2" aria-live="polite"></div>
+              <div id="discovery-results" class="mt-3" aria-live="polite"></div>
+            </div>
+          </section>
+
+          <!-- Method B: manual add -->
+          <section class="card" id="manual">
+            <div class="card-header">
+              <div>
+                <h2>Method B — Add a business manually</h2>
+                <p class="small muted mb-0">Works without any external API. You can also use this form after finding a business elsewhere.</p>
+              </div>
+            </div>
+            <div class="card-body">
+              <div id="manual-error"></div>
+              <form id="manual-lead-form" novalidate>
+                <div class="form-row">
+                  <div class="form-group">
+                    <label for="m-business_name">Business name <span class="req">*</span></label>
+                    <input class="input" id="m-business_name" name="business_name" type="text" maxlength="200" required>
+                    <div class="form-error hidden" id="err-m-business_name"></div>
+                  </div>
+                  <div class="form-group">
+                    <label for="m-category">Category <span class="req">*</span></label>
+                    <input class="input" id="m-category" name="category" type="text" list="category-list" maxlength="100" placeholder="e.g. Pharmacy" required>
+                    <div class="form-error hidden" id="err-m-category"></div>
+                  </div>
+                </div>
+                <div class="form-row">
+                  <div class="form-group">
+                    <label for="m-area">Location / area <span class="req">*</span></label>
+                    <input class="input" id="m-area" name="area" type="text" list="location-list" maxlength="100" placeholder="e.g. Ntinda" required>
+                    <div class="form-error hidden" id="err-m-area"></div>
+                  </div>
+                  <div class="form-group">
+                    <label for="m-address">Street address (optional)</label>
+                    <input class="input" id="m-address" name="address" type="text" maxlength="300">
+                    <div class="form-error hidden" id="err-m-address"></div>
+                  </div>
+                </div>
+                <div class="form-row">
+                  <div class="form-group">
+                    <label for="m-phone">Phone (optional)</label>
+                    <input class="input" id="m-phone" name="phone" type="tel" maxlength="40" placeholder="+256 7xx xxx xxx">
+                    <div class="form-error hidden" id="err-m-phone"></div>
+                  </div>
+                  <div class="form-group">
+                    <label for="m-email">Email (optional)</label>
+                    <input class="input" id="m-email" name="email" type="email" maxlength="254">
+                    <div class="form-error hidden" id="err-m-email"></div>
+                  </div>
+                </div>
+                <div class="form-row">
+                  <div class="form-group">
+                    <label for="m-website_url">Website URL (optional)</label>
+                    <input class="input" id="m-website_url" name="website_url" type="url" maxlength="500" placeholder="https://...">
+                    <div class="form-error hidden" id="err-m-website_url"></div>
+                  </div>
+                  <div class="form-group">
+                    <label for="m-social_url">Social media URL (optional)</label>
+                    <input class="input" id="m-social_url" name="social_url" type="url" maxlength="500" placeholder="https://facebook.com/...">
+                    <div class="form-error hidden" id="err-m-social_url"></div>
+                  </div>
+                </div>
+                <div class="form-row">
+                  <div class="form-group">
+                    <label for="m-source_url">Source URL (optional)</label>
+                    <input class="input" id="m-source_url" name="source_url" type="url" maxlength="500" placeholder="Where you found this business">
+                    <div class="form-error hidden" id="err-m-source_url"></div>
+                  </div>
+                  <div class="form-group">
+                    <label for="m-website_status">Website status</label>
+                    <select class="select" id="m-website_status" name="website_status">
+                      <option value="not_verified">Not yet verified</option>
+                      <option value="no_website">No website (verified)</option>
+                      <option value="exists">Website exists</option>
+                      <option value="needs_improvement">Website needs improvement</option>
+                      <option value="unavailable">Website unavailable</option>
+                    </select>
+                    <div class="form-hint">Only choose a verified status after checking. You can update it on the lead page.</div>
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label for="m-notes">Research notes (optional)</label>
+                  <textarea class="textarea" id="m-notes" name="notes" maxlength="5000" placeholder="What you noticed, who you spoke to, anything useful for outreach."></textarea>
+                </div>
+                <div id="manual-duplicate-box"></div>
+                <div class="flex gap-1 items-center flex-wrap">
+                  <button type="submit" class="btn btn-primary" id="manual-save-btn">Save lead</button>
+                  <button type="reset" class="btn btn-ghost" id="manual-reset-btn">Clear form</button>
+                </div>
+              </form>
+            </div>
+          </section>
+        </div>
+
+        <datalist id="category-list"></datalist>
+        <datalist id="location-list"></datalist>
+      </main>
+      <footer class="page-footer">Rayaatta Leads — respect Uganda's Data Protection and Privacy Act and platform terms when collecting business information.</footer>
+    </div>
+  </div>
+  <script type="module" src="/js/discover.js"></script>
+</body>
+</html>

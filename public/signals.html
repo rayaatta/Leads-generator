@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#142D30">
+  <title>Signals Inbox — Rayaatta Leads</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/logo.svg">
+  <link rel="stylesheet" href="/css/main.css">
+  <link rel="stylesheet" href="/css/components.css">
+  <link rel="stylesheet" href="/css/responsive.css">
+  <link rel="stylesheet" href="/css/polish.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="sidebar" class="sidebar"></aside>
+    <div class="main-area">
+      <header id="topbar" class="topbar"></header>
+      <main class="page-content">
+        <div class="page-header">
+          <div>
+            <h1>Signals Inbox</h1>
+            <p>Unreviewed buying signals from agent runs, Quick-Capture and directory imports. Verify and add the good ones to your CRM, or mark them not a fit so they are never resurfaced.</p>
+          </div>
+          <div class="page-actions">
+            <button type="button" class="btn btn-primary" id="signals-run-now-btn">Run Agent Now</button>
+            <button type="button" class="btn btn-secondary" id="signals-capture-btn">Quick-Capture</button>
+            <a class="btn btn-secondary" href="/discover.html#agent">Open Discover</a>
+          </div>
+        </div>
+
+        <div class="stack">
+          <section class="card" id="agent-summary-card">
+            <div class="card-header">
+              <div>
+                <h2>Daily agent</h2>
+                <p class="small muted mb-0">Last run summary and scheduled run status. Configure the daily run in <a href="/settings.html#agent-settings">Settings</a>.</p>
+              </div>
+              <span class="badge badge-outline" id="agent-status-badge">Loading…</span>
+            </div>
+            <div class="card-body" id="agent-summary">
+              <div class="loading-block"><div class="spinner"></div><div class="mt-1">Loading agent status…</div></div>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-header">
+              <div>
+                <h2>Signals</h2>
+                <p class="small muted mb-0">Deduplicated against your existing leads and dismissed signals.</p>
+              </div>
+              <div class="flex gap-1 items-center flex-wrap">
+                <label class="inline-control" for="signals-status-filter">
+                  <span>Status</span>
+                  <select class="select select-sm" id="signals-status-filter">
+                    <option value="new">New (unreviewed)</option>
+                    <option value="saved">Added to CRM</option>
+                    <option value="dismissed">Not a fit</option>
+                    <option value="all">All</option>
+                  </select>
+                </label>
+                <label class="inline-control" for="signals-source-filter">
+                  <span>Source</span>
+                  <select class="select select-sm" id="signals-source-filter">
+                    <option value="">All sources</option>
+                    <option value="web_search">Web search</option>
+                    <option value="uganda_directory">Uganda directory</option>
+                    <option value="rss_intent">RSS / intent feed</option>
+                    <option value="quick_capture">Quick-Capture</option>
+                    <option value="google_places">Google Places</option>
+                    <option value="find_ug">Find.ug directory</option>
+                    <option value="nhfr_facilities">MoH NHFR facilities</option>
+                    <option value="licensing_lists">Licensing / association lists</option>
+                    <option value="professional_registers">Professional registers</option>
+                    <option value="jiji_ug">Jiji classifieds / local news</option>
+                  </select>
+                </label>
+                <label class="inline-control" for="signals-strength-filter">
+                  <span>Strength</span>
+                  <select class="select select-sm" id="signals-strength-filter">
+                    <option value="">All strengths</option>
+                    <option value="high_intent">High intent</option>
+                    <option value="medium_intent">Medium intent</option>
+                    <option value="directory_gap">Directory gap</option>
+                  </select>
+                </label>
+                <button type="button" class="btn btn-ghost btn-sm" id="signals-refresh-btn">Refresh</button>
+              </div>
+            </div>
+            <div class="card-body">
+              <div id="signals-counts" class="signals-counts"></div>
+              <div id="signals-error"></div>
+              <div id="signals-list" aria-live="polite">
+                <div class="loading-block"><div class="spinner"></div><div class="mt-1">Loading signals…</div></div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </main>
+      <footer class="page-footer">Rayaatta Leads — verify every signal independently before contacting a business.</footer>
+    </div>
+  </div>
+  <script type="module" src="/js/signals.js"></script>
+</body>
+</html>

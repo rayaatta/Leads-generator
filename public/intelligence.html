@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#142D30">
+  <meta name="description" content="Learn which lead sources, industries and areas turn into real conversations for Rayaatta Web Studio.">
+  <title>Sales intelligence — Rayaatta Leads</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/logo.svg">
+  <link rel="stylesheet" href="/css/main.css">
+  <link rel="stylesheet" href="/css/components.css">
+  <link rel="stylesheet" href="/css/responsive.css">
+  <link rel="stylesheet" href="/css/polish.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="sidebar" class="sidebar" aria-label="Application sidebar"></aside>
+    <div class="main-area">
+      <header id="topbar" class="topbar"></header>
+      <main class="page-content">
+        <div class="page-header">
+          <div>
+            <span class="page-kicker">PERFORMANCE &amp; LEARNING</span>
+            <h1>Learn from every conversation.</h1>
+            <p>Record the result of outreach, then compare which sources, industries and areas are producing meaningful responses.</p>
+          </div>
+          <div class="page-actions">
+            <a class="btn btn-secondary" href="/leads.html">View leads</a>
+            <a class="btn btn-primary" href="/discover.html">Find more prospects</a>
+          </div>
+        </div>
+
+        <div id="intelligence-error"></div>
+        <section class="card mt-3">
+          <div class="card-header">
+            <div>
+              <h2>Where Rayaatta should look for work</h2>
+              <p class="small muted mb-0">Practical prospecting plays matched to the services we can offer. Search links are research shortcuts, not verified lead records.</p>
+            </div>
+            <a class="btn btn-secondary btn-sm" href="/discover.html">Open discovery</a>
+          </div>
+          <div class="card-body">
+            <div class="playbook-grid" id="service-playbooks">
+              <div class="loading-block"><div class="spinner"></div><div class="mt-1">Loading prospecting plays…</div></div>
+            </div>
+          </div>
+        </section>
+        <section class="metrics-grid mt-3" id="feedback-metrics">
+          <div class="loading-block" style="grid-column:1/-1"><div class="spinner"></div><div class="mt-1">Loading outcome data…</div></div>
+        </section>
+
+        <section class="card mt-3">
+          <div class="card-header">
+            <div>
+              <h2>What the numbers can tell you</h2>
+              <p class="small muted mb-0">Patterns are descriptive, not automatic changes to your targeting rules.</p>
+            </div>
+            <span class="badge badge-outline" id="feedback-sample">0 outcomes</span>
+          </div>
+          <div class="card-body" id="feedback-guidance">
+            <p class="small muted">Loading learning guidance…</p>
+          </div>
+        </section>
+
+        <div class="grid-sidebar dashboard-lower-grid mt-3">
+          <section class="card">
+            <div class="card-header"><div><h2>By industry</h2><p class="small muted mb-0">Which business categories are responding?</p></div></div>
+            <div class="card-body" id="feedback-by-category"></div>
+          </section>
+          <section class="card">
+            <div class="card-header"><div><h2>By source</h2><p class="small muted mb-0">Which discovery channels create conversations?</p></div></div>
+            <div class="card-body" id="feedback-by-source"></div>
+          </section>
+        </div>
+        <div class="grid-sidebar dashboard-lower-grid mt-3">
+          <section class="card">
+            <div class="card-header"><div><h2>By area</h2><p class="small muted mb-0">Compare results by location.</p></div></div>
+            <div class="card-body" id="feedback-by-area"></div>
+          </section>
+          <section class="card">
+            <div class="card-header"><div><h2>By service offered</h2><p class="small muted mb-0">Which kind of work is turning into conversations and wins?</p></div></div>
+            <div class="card-body" id="feedback-by-service"></div>
+          </section>
+        </div>
+
+        <section class="card mt-3">
+          <div class="card-header"><h2>How to improve the signal quality</h2></div>
+          <div class="card-body">
+            <div class="grid-2">
+              <div><strong>Log the real result</strong><p class="small muted mb-0">Use the outcome form on each lead after a call, email or WhatsApp conversation. Avoid marking an unanswered message as a rejection.</p></div>
+              <div><strong>Verify before outreach</strong><p class="small muted mb-0">Mark phone, email and decision-maker details as verified only after checking a reliable public source or confirming them directly.</p></div>
+              <div><strong>Compare similar samples</strong><p class="small muted mb-0">A single reply does not prove an industry is better. Wait for several outcomes before changing your ICP.</p></div>
+              <div><strong>Protect contact preferences</strong><p class="small muted mb-0">Respect Do Not Contact records and local privacy requirements. Do not use scraped or guessed personal contact details.</p></div>
+            </div>
+          </div>
+        </section>
+      </main>
+      <footer class="page-footer">Rayaatta Leads <span aria-hidden="true">·</span> Internal workspace for Rayaatta Web Studio, Kampala.</footer>
+    </div>
+  </div>
+  <script type="module" src="/js/intelligence.js"></script>
+</body>
+</html>

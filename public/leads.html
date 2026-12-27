@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#142D30">
+  <title>My Leads — Rayaatta Leads</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/logo.svg">
+  <link rel="stylesheet" href="/css/main.css">
+  <link rel="stylesheet" href="/css/components.css">
+  <link rel="stylesheet" href="/css/responsive.css">
+  <link rel="stylesheet" href="/css/polish.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="sidebar" class="sidebar"></aside>
+    <div class="main-area">
+      <header id="topbar" class="topbar"></header>
+      <main class="page-content">
+        <div class="page-header">
+          <div>
+            <h1>My leads</h1>
+            <p>Prioritise the businesses most worth pursuing. Sales priority combines fit, opportunity, buying intent, contact confidence and timing; the older opportunity score remains available for website-gap comparison.</p>
+          </div>
+          <div class="page-actions">
+            <a class="btn btn-primary" href="/discover.html#manual">Add lead</a>
+            <a class="btn btn-secondary" href="/imports.html">Import CSV</a>
+            <a class="btn btn-secondary" href="/discover.html">Discover businesses</a>
+          </div>
+        </div>
+
+        <section class="card">
+          <div class="quick-filters" id="lead-quick-filters" role="group" aria-label="Quick lead filters"></div>
+          <div class="toolbar">
+            <div class="field grow">
+              <label for="leads-search">Search</label>
+              <input class="input" id="leads-search" type="search" placeholder="Business name, category, area, phone or email…" autocomplete="off">
+            </div>
+            <div class="field">
+              <label for="filter-stage">Stage</label>
+              <select class="select" id="filter-stage"><option value="">All stages</option></select>
+            </div>
+            <div class="field">
+              <label for="filter-category">Category</label>
+              <select class="select" id="filter-category"><option value="">All categories</option></select>
+            </div>
+            <div class="field">
+              <label for="filter-opportunity">Opportunity</label>
+              <select class="select" id="filter-opportunity">
+                <option value="">All scores</option>
+                <option value="high">High (70–100)</option>
+                <option value="medium">Medium (40–69)</option>
+                <option value="low">Low (0–39)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="filter-archived">Archived</label>
+              <select class="select" id="filter-archived">
+                <option value="active">Active leads</option>
+                <option value="only">Archived only</option>
+                <option value="all">Active + archived</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>&nbsp;</label>
+              <button type="button" class="btn btn-ghost" id="clear-filters-btn">Clear filters</button>
+            </div>
+          </div>
+
+          <div id="leads-active-filters" class="active-filters" aria-live="polite"></div>
+          <div id="leads-error"></div>
+          <div class="table-wrap" id="leads-table-wrap">
+            <div class="loading-block"><div class="spinner"></div><div class="mt-1">Loading leads…</div></div>
+          </div>
+          <div class="pagination" id="leads-pagination"></div>
+        </section>
+      </main>
+      <footer class="page-footer">Rayaatta Leads — internal CRM for Rayaatta Web Studio.</footer>
+    </div>
+  </div>
+  <script type="module" src="/js/leads.js"></script>
+</body>
+</html>
