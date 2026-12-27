@@ -51,6 +51,7 @@ export const UGANDA_COUNTRY_ALIASES = ['uganda', 'ugandan', '+256', '256', 'ug']
 export const INTENT_KEYWORDS = {
   explicit_need: [
     'looking for a web developer',
+    'looking for a web designer',
     'looking for a website developer',
     'looking for a website designer',
     'need a website',

@@ -29,7 +29,16 @@ export const INTENT_SOURCE_TYPES = [
   'manual',
 ];
 
-export const SIGNAL_STRENGTHS = ['high_intent', 'medium_intent', 'directory_gap'];
+export const SIGNAL_STRENGTHS = ['high_intent', 'medium_intent', 'directory_gap', 'business_prospect'];
+
+// Directory/registry records prove that a business exists, not that it recently
+// expressed a need. Their crawl/import timestamp must never be treated as a
+// fresh buying signal. Only dated public requests or manually captured source
+// events can earn recency points.
+export const DIRECTORY_SOURCE_TYPES = new Set([
+  'uganda_directory', 'find_ug', 'nhfr_facilities', 'licensing_lists',
+  'professional_registers', 'jiji_ug', 'google_places',
+]);
 
 /**
  * Maximum points per component. Total = 100.
@@ -64,13 +73,14 @@ export const INTENT_SCORE_WEIGHTS = {
 };
 
 /**
- * Badges shown in the UI. "Website Gap" belongs to the separate verified
- * Website Gap Score; intent badges are these three.
+ * Badges shown in the UI. Website opportunity is scored separately; these
+ * badges describe the strength of evidence that a business wants web work.
  */
 export const INTENT_BADGES = {
   high_intent: 'High Intent',
   medium_intent: 'Medium Intent',
   directory_gap: 'Directory Lead',
+  business_prospect: 'Business Prospect',
 };
 
 /**
@@ -147,15 +157,15 @@ function collectContact(input) {
  * @param {string} [input.title]
  * @param {string} [input.snippet]
  * @param {string} [input.source_type] one of INTENT_SOURCE_TYPES
- * @param {string|Date} [input.signal_date] date of the post/listing/update
- * @param {string|Date} [input.created_at] fallback date if signal_date missing
+ * @param {string|Date} [input.signal_date] observed publication/request date, never crawl time
+ * @param {boolean} [input.signal_date_is_observed] explicit confirmation that the date came from the source
  * @param {object} [input.contact_hints] { phones, emails, whatsapp, social }
  * @param {string} [input.website_url]
  * @param {string} [input.website_status] no_website|exists|needs_improvement|unavailable|not_verified
  * @param {Date} [input.now] injectable clock for deterministic tests
  * @returns {{
  *   score: number,
- *   signal_strength: 'high_intent'|'medium_intent'|'directory_gap',
+ *   signal_strength: 'high_intent'|'medium_intent'|'directory_gap'|'business_prospect',
  *   badge: string,
  *   matched_keywords: object,
  *   reasons: Array<{key:string,label:string,points:number,evidence:string}>,
@@ -168,13 +178,19 @@ export function computeIntentScore(input = {}) {
     .filter(Boolean)
     .join(' \n ');
 
-  const keywords = matchIntentKeywords(combined);
-  const location = detectUgandaLocation(combined);
-  const contact = collectContact(input);
-
   const sourceType = INTENT_SOURCE_TYPES.includes(input.source_type)
     ? input.source_type
     : 'manual';
+  const keywords = matchIntentKeywords(combined);
+  const location = detectUgandaLocation(combined);
+  const contact = collectContact(input);
+  // Directory/registry descriptions are business facts, not the business
+  // owner's buying-intent statement. Keep their website gap classification,
+  // but never treat directory copy as a request for web services.
+  const hasObservableIntentSource = !DIRECTORY_SOURCE_TYPES.has(sourceType);
+  const intentKeywords = hasObservableIntentSource ? keywords : {
+    explicit_need: [], service_terms: [], gap_terms: [],
+  };
 
   const websiteStatus = input.website_status || null;
   const websiteMissingOrBroken = websiteStatus === 'no_website'
@@ -195,21 +211,21 @@ export function computeIntentScore(input = {}) {
   // 1. Web/design keywords (best tier wins, max 35)
   let keywordPoints = 0;
   let keywordTier = 'none';
-  if (keywords.explicit_need.length > 0) {
+  if (intentKeywords.explicit_need.length > 0) {
     keywordTier = 'explicit_need';
     keywordPoints = INTENT_SCORE_WEIGHTS.keyword.explicit_need;
     add('explicit_web_keyword', 'Explicitly asking for a website / web developer', keywordPoints,
-      `Matched: "${keywords.explicit_need[0]}"`);
-  } else if (keywords.service_terms.length > 0) {
+      `Matched: "${intentKeywords.explicit_need[0]}"`);
+  } else if (intentKeywords.service_terms.length > 0) {
     keywordTier = 'service_terms';
     keywordPoints = INTENT_SCORE_WEIGHTS.keyword.service_terms;
     add('web_service_keyword', 'Mentions website / design services', keywordPoints,
-      `Matched: "${keywords.service_terms[0]}"`);
-  } else if (keywords.gap_terms.length > 0) {
+      `Matched: "${intentKeywords.service_terms[0]}"`);
+  } else if (intentKeywords.gap_terms.length > 0) {
     keywordTier = 'gap_terms';
     keywordPoints = INTENT_SCORE_WEIGHTS.keyword.gap_terms;
     add('web_gap_keyword', 'Shows a WhatsApp/Facebook-only web gap', keywordPoints,
-      `Matched: "${keywords.gap_terms[0]}"`);
+      `Matched: "${intentKeywords.gap_terms[0]}"`);
   } else if (isDirectoryGap) {
     keywordTier = 'directory_gap';
     keywordPoints = INTENT_SCORE_WEIGHTS.keyword.directory_gap;
@@ -218,7 +234,8 @@ export function computeIntentScore(input = {}) {
   }
 
   // 2. Recency (max 25)
-  const signalDate = parseDate(input.signal_date) || parseDate(input.created_at);
+  const signalDateIsUsable = input.signal_date_is_observed !== false && !DIRECTORY_SOURCE_TYPES.has(sourceType);
+  const signalDate = signalDateIsUsable ? parseDate(input.signal_date) : null;
   let ageDays = null;
   let recencyPoints = 0;
   if (signalDate) {
@@ -268,24 +285,25 @@ export function computeIntentScore(input = {}) {
   const rawScore = keywordPoints + recencyPoints + locationPoints + contactPoints;
   const score = Math.max(0, Math.min(100, Math.round(rawScore)));
 
-  // Signal strength: explicit need or strong score = high; directory gaps =
-  // directory_gap unless the text explicitly asks for web work; otherwise medium.
+  // High Intent is reserved for an explicit request for web work. A fresh
+  // directory crawl, Ugandan location and public phone number only establish
+  // that this is a reachable business prospect, not that it wants to buy.
   let signalStrength;
   if (keywordTier === 'explicit_need') {
     signalStrength = 'high_intent';
   } else if (isDirectoryGap && keywordTier !== 'service_terms') {
     signalStrength = 'directory_gap';
-  } else if (score >= 65) {
-    signalStrength = 'high_intent';
-  } else {
+  } else if (keywordTier === 'service_terms' || keywordTier === 'gap_terms') {
     signalStrength = 'medium_intent';
+  } else {
+    signalStrength = 'business_prospect';
   }
 
   return {
     score,
     signal_strength: signalStrength,
     badge: INTENT_BADGES[signalStrength],
-    matched_keywords: keywords,
+    matched_keywords: intentKeywords,
     reasons,
     flags: {
       source_type: sourceType,
@@ -295,6 +313,7 @@ export function computeIntentScore(input = {}) {
       uganda_match: location.uganda,
       locations: location.locations,
       age_days: ageDays,
+      recency_eligible: signalDateIsUsable,
       contact_tier: contactTier,
     },
   };
@@ -302,7 +321,7 @@ export function computeIntentScore(input = {}) {
 
 /**
  * Convenience: derive the display badge for a lead/signal.
- * Priority: High Intent > Directory Lead > Medium Intent; "Website Gap" is
+ * Priority is evidence-based; "Website Gap" is
  * reserved for the verified Website Gap Score and is not returned here.
  */
 export function intentBadgeFor(signalStrength) {

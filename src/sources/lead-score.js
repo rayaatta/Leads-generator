@@ -143,15 +143,27 @@ function daysSince(iso, now) {
   return Math.floor((now.getTime() - d.getTime()) / (24 * 60 * 60 * 1000));
 }
 
+function sameWebsite(left, right) {
+  try {
+    const a = new URL(String(left));
+    const b = new URL(String(right));
+    return a.hostname.toLowerCase().replace(/^www\./, '') === b.hostname.toLowerCase().replace(/^www\./, '');
+  } catch {
+    return String(left || '').trim().toLowerCase() === String(right || '').trim().toLowerCase();
+  }
+}
+
 /**
  * Compute the 100-point qualification score for a candidate/signal.
  * @returns {{score:number, grade:'A'|'B'|'C'|'D', reasons:Array<{code:string,label:string,points:number}>, reason_codes:string[], flags:object}}
  */
 export function computeLeadScore(input = {}, { now = new Date() } = {}) {
   const reasons = [];
-  const add = (code, label, points) => {
+  const deductions = [];
+  const observations = [];
+  const add = (code, label, points, evidence = null) => {
     if (points <= 0) return;
-    reasons.push({ code, label, points });
+    reasons.push({ code, label, points, ...(evidence ? { evidence } : {}) });
   };
 
   const websiteStatus = normalizeWebsiteGapStatus({
@@ -166,6 +178,7 @@ export function computeLeadScore(input = {}, { now = new Date() } = {}) {
   const institutionName = `${input.business_name || ''} ${input.title || ''} ${input.category || ''}`;
   const isLargeInstitution = /\b(hospital|university|ministry|bank|corporation)\b/i.test(institutionName);
   let websitePoints = 0;
+  let websiteUrlOpportunityPoints = 0;
   if (websiteStatus === 'social_only') {
     websitePoints = LEAD_SCORE_WEIGHTS.website_gap.social_only;
     add('website_social_only', 'Social-media-only presence (no real website)', websitePoints);
@@ -176,9 +189,39 @@ export function computeLeadScore(input = {}, { now = new Date() } = {}) {
     // A missing URL in a directory is not proof that the business has no site.
     websitePoints = websiteAbsenceVerified ? LEAD_SCORE_WEIGHTS.website_gap.none : 8;
     add(websiteAbsenceVerified ? 'website_none' : 'website_absence_unverified',
-      websiteAbsenceVerified ? 'No website absence was verified' : 'No website URL is listed; absence is not verified', websitePoints);
+      websiteAbsenceVerified ? 'No dedicated website was verified' : 'No website URL is listed; absence is not verified', websitePoints);
   } else {
-    add('website_active', 'Active website present', 0);
+    // A business with an existing domain is usually a weaker fit for a basic
+    // starter-site offer. Do not reward mere URL presence; specific weaknesses
+    // can offset this deduction when the URL or homepage audit provides proof.
+    const rawUrl = String(input.website_url || '').trim();
+    deductions.push({
+      code: 'existing_website_baseline',
+      label: 'Existing website reduces the basic-site opportunity',
+      points: -8,
+      evidence: `A website is recorded (${rawUrl || 'URL not supplied'}). Presence alone is not a sales opportunity; only concrete weaknesses should raise the score.`,
+    });
+
+    let host = '';
+    let protocol = '';
+    try {
+      const parsed = new URL(rawUrl);
+      host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+      protocol = parsed.protocol;
+    } catch { /* malformed URLs receive no technical bonus */ }
+    const freeHostSuffixes = ['netlify.app', 'lovable.app', 'vercel.app', 'wixsite.com', 'blogspot.com', 'wordpress.com'];
+    const usesFreeHost = freeHostSuffixes.some((suffix) => host === suffix || host.endsWith(`.${suffix}`));
+    const usesHttp = protocol === 'http:';
+    if (usesFreeHost) {
+      websiteUrlOpportunityPoints += 15;
+      add('website_free_subdomain', 'Free-hosted subdomain creates a domain-upgrade opportunity', 15,
+        `The recorded URL uses ${host}, rather than a dedicated business domain.`);
+    }
+    if (usesHttp) {
+      websiteUrlOpportunityPoints += 10;
+      add('website_http_only', 'HTTP-only URL creates an SSL/security upgrade opportunity', 10,
+        'The recorded URL uses HTTP rather than HTTPS; confirm the live redirect and certificate before outreach.');
+    }
   }
 
   const categoryGroup = CATEGORY_GROUPS.includes(input.category_group)
@@ -272,24 +315,107 @@ export function computeLeadScore(input = {}, { now = new Date() } = {}) {
     add('completeness_partial', `Partial profile completeness (${completenessCount}/4)`, completenessPoints);
   }
 
-  const auditBonusRaw = Number(input.website_audit?.rayaatta_sales_hooks?.bonus_score) || 0;
-  const auditBonus = Math.min(30, Math.max(0, Math.round(auditBonusRaw * 0.4)));
+  const audit = input.website_audit && (!input.website_audit.requested_url || !input.website_url
+    || sameWebsite(input.website_audit.requested_url, input.website_url)) ? input.website_audit : null;
+  const auditHookItems = Array.isArray(audit?.rayaatta_sales_hooks?.items) ? audit.rayaatta_sales_hooks.items : [];
+  // URL-level findings are already scored above, so exclude matching audit
+  // hooks to avoid counting the same free subdomain / HTTP issue twice.
+  const rawUrl = String(input.website_url || '').trim();
+  let rawHost = '';
+  let rawProtocol = '';
+  try {
+    const parsed = new URL(rawUrl);
+    rawHost = parsed.hostname.toLowerCase().replace(/^www\./, '');
+    rawProtocol = parsed.protocol;
+  } catch { /* ignore malformed URL */ }
+  const urlAlreadyScoredKeys = new Set();
+  if (['netlify.app', 'lovable.app', 'vercel.app', 'wixsite.com', 'blogspot.com', 'wordpress.com']
+    .some((suffix) => rawHost === suffix || rawHost.endsWith(`.${suffix}`))) urlAlreadyScoredKeys.add('free_domain');
+  if (rawProtocol === 'http:') urlAlreadyScoredKeys.add('https');
+  const uncountedAuditItems = auditHookItems.filter((item) => !urlAlreadyScoredKeys.has(item.key));
+  const fallbackAuditBonus = auditHookItems.length === 0 ? Number(audit?.rayaatta_sales_hooks?.bonus_score) || 0 : 0;
+  const auditBonusRaw = uncountedAuditItems.length
+    ? uncountedAuditItems.reduce((sum, item) => sum + (Number(item.points) || 0), 0)
+    : fallbackAuditBonus;
+  const auditBonus = Math.min(25, Math.max(0, Math.round(auditBonusRaw * 0.35)));
   if (auditBonus > 0) {
-    const hooks = input.website_audit?.rayaatta_sales_hooks?.signals || [];
-    add('website_audit_sales_hooks', `Audited sales hooks: ${hooks.slice(0, 3).join(', ') || 'website improvement signals'}`, auditBonus);
+    const hooks = uncountedAuditItems.map((item) => item.label).filter(Boolean);
+    add('website_audit_sales_hooks', `Audited website opportunities: ${hooks.slice(0, 3).join(', ') || 'homepage improvement signals'}`, auditBonus,
+      'Only distinct findings contribute here; free-domain and HTTP findings are already scored from the recorded URL. Static HTML findings still require manual confirmation.');
   }
 
-  const raw = websitePoints + categoryPoints + reviewPoints + contactPoints + completenessPoints + auditBonus;
-  let score = Math.max(0, Math.min(100, Math.round(raw)));
-  if (noWebsiteListed && !websiteAbsenceVerified) score = Math.min(score, 64);
-  if (noWebsiteListed && isLargeInstitution) score = Math.min(score, 40);
+  const auditWarnings = Array.isArray(audit?.checks)
+    ? audit.checks.filter((item) => item.status === 'warning') : [];
+  const cleanAuditedSite = websiteStatus === 'active' && Boolean(audit)
+    && Number(audit.technical_score) >= 90
+    && auditWarnings.length === 0
+    && auditHookItems.length === 0;
+
+  if (websiteStatus === 'active') {
+    if (cleanAuditedSite) {
+      deductions.push({
+        code: 'existing_site_reduces_opportunity',
+        label: 'Existing website passed the recorded homepage checks',
+        points: -12,
+        evidence: `The inspected homepage scored ${Number(audit.technical_score)}/100 with no flagged static checks or Rayaatta sales hooks. Together with the existing-site baseline deduction, a basic website pitch is weakly justified.`,
+      });
+    } else {
+      observations.push({
+        code: 'website_present_no_automatic_points',
+        label: 'Website presence earns no points by itself',
+        points: 0,
+        evidence: audit
+          ? 'The website baseline is deducted; only distinct observed weaknesses add opportunity points.'
+          : 'The website baseline is deducted. Quality, security and enquiry flow have not yet been audited, so no issue is assumed.',
+      });
+    }
+  }
+
+  const deductionTotal = deductions.reduce((sum, item) => sum + Number(item.points || 0), 0);
+  const raw = websitePoints + websiteUrlOpportunityPoints + categoryPoints + reviewPoints + contactPoints + completenessPoints + auditBonus + deductionTotal;
+  let score = Math.round(raw);
+  if (score > 100) {
+    const reduction = 100 - score;
+    deductions.push({
+      code: 'score_ceiling',
+      label: 'Score capped at 100',
+      points: reduction,
+      evidence: 'The combined evidence exceeded the 100-point scale; excess points were removed to keep scores comparable.',
+    });
+    score = 100;
+  } else {
+    score = Math.max(0, score);
+  }
+  if (noWebsiteListed && !websiteAbsenceVerified && score > 64) {
+    const reduction = 64 - score;
+    deductions.push({
+      code: 'unverified_absence_cap',
+      label: 'Unverified website absence limits the score to 64',
+      points: reduction,
+      evidence: 'A directory or source listing has no website URL, but that does not prove the business has no website. The score is capped until absence is checked.',
+    });
+    score = 64;
+  }
+  if (noWebsiteListed && isLargeInstitution && score > 40) {
+    const reduction = 40 - score;
+    deductions.push({
+      code: 'large_institution_cap',
+      label: 'Large institution requires procurement review (maximum 40)',
+      points: reduction,
+      evidence: 'The business name/category indicates a hospital, university, ministry, bank or corporation. A starter-site offer is not assumed; confirm official web presence and procurement fit first.',
+    });
+    score = 40;
+  }
   const grade = gradeForScore(score);
-  const reason_codes = reasons.map((r) => r.code);
+  const reason_codes = [...reasons, ...deductions, ...observations].map((r) => r.code);
 
   return {
     score,
     grade,
     reasons,
+    deductions,
+    observations,
+    display_reasons: [...reasons, ...deductions, ...observations],
     reason_codes,
     flags: {
       website_status: websiteStatus,

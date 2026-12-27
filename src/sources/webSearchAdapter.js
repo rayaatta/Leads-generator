@@ -225,7 +225,7 @@ export async function fetchDuckDuckGoQuery(query, {
       business_name: r.title,
       snippet: r.snippet,
       contact_hints: extractContactHints(`${r.title}\n${r.snippet}`, { baseUrl: r.url }),
-      signal_date: now.toISOString(),
+      signal_date: null,
       source_meta: { query },
     }, { now }));
     return { ok: true, candidates, fallback: null, error: null };
@@ -332,7 +332,7 @@ export async function fetchBingQuery(query, {
       business_name: r.title,
       snippet: r.snippet,
       contact_hints: extractContactHints(`${r.title}\n${r.snippet}`, { baseUrl: r.url }),
-      signal_date: now.toISOString(),
+      signal_date: null,
       source_meta: { query, engine: 'bing' },
     }, { now }));
     return { ok: true, candidates, fallback: null, error: null };
@@ -405,7 +405,7 @@ export function parseFeedXml(xml, { feedUrl = '', feedName = '', now = new Date(
       title: title || description.slice(0, 120) || 'Feed item',
       url: link || feedUrl,
       snippet: description.slice(0, 1000),
-      signal_date: date || now.toISOString(),
+      signal_date: date || null,
       source_name: feedName || channelTitle || (feedUrl ? new URL(feedUrl).hostname : 'RSS/Atom feed'),
       source_url: link || feedUrl,
       feed_url: feedUrl,

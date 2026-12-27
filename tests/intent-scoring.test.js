@@ -36,8 +36,8 @@ test('intent score awards zero when no evidence exists and never exceeds 100', (
   const empty = computeIntentScore({ text: 'random unrelated text', now: NOW });
   assert.equal(empty.score, 0);
   assert.equal(empty.reasons.length, 0);
-  assert.equal(empty.signal_strength, 'medium_intent');
-  assert.equal(empty.badge, 'Medium Intent');
+  assert.equal(empty.signal_strength, 'business_prospect');
+  assert.equal(empty.badge, 'Business Prospect');
 
   const old = computeIntentScore({
     text: 'Need a website in Kampala, call +256700000000',
@@ -95,6 +95,7 @@ test('directory listings without a website produce Directory Lead badge', () => 
     high_intent: 'High Intent',
     medium_intent: 'Medium Intent',
     directory_gap: 'Directory Lead',
+    business_prospect: 'Business Prospect',
   });
   assert.equal(gap.flags.is_directory_gap, true);
   assert.ok(gap.reasons.some((r) => r.key === 'directory_website_gap'));
@@ -161,4 +162,46 @@ test('signals/intent-service also returns a bounded 0-100 score with reasons', (
   assert.equal(none.score, 0);
   assert.equal(none.label, 'low_intent');
   assert.deepEqual(none.reasons, []);
+});
+
+
+test('directory crawl timestamps never create recent high intent', () => {
+  const directory = computeIntentScore({
+    title: 'Kampala Dental Clinic',
+    snippet: 'Dental clinic in Kampala. Call 07721234567.',
+    source_type: 'google_places',
+    signal_date: NOW.toISOString(),
+    signal_date_is_observed: false,
+    website_url: 'https://example-dental.ug',
+    contact_hints: { phones: ['+256772123456'] },
+    now: NOW,
+  });
+  assert.equal(directory.signal_strength, 'business_prospect');
+  assert.equal(directory.flags.age_days, null);
+  assert.equal(directory.reasons.some((reason) => reason.key === 'recency'), false);
+
+  const realRequest = computeIntentScore({
+    title: 'Looking for a web developer in Kampala',
+    source_type: 'web_search',
+    signal_date: NOW.toISOString(),
+    signal_date_is_observed: true,
+    now: NOW,
+  });
+  assert.equal(realRequest.signal_strength, 'high_intent');
+  assert.equal(realRequest.reasons.some((reason) => reason.key === 'explicit_web_keyword'), true);
+});
+
+
+test('directory descriptions cannot masquerade as buying-intent statements', () => {
+  const result = computeIntentScore({
+    title: 'Kampala Web Design & Dental Clinic Directory',
+    snippet: 'Looking for a web developer? This directory lists dental clinics and web design services in Kampala.',
+    source_type: 'uganda_directory',
+    website_status: 'no_website',
+    signal_date: NOW.toISOString(),
+    now: NOW,
+  });
+  assert.equal(result.signal_strength, 'directory_gap');
+  assert.equal(result.reasons.some((reason) => reason.key === 'explicit_web_keyword'), false);
+  assert.equal(result.reasons.some((reason) => reason.key === 'recency'), false);
 });

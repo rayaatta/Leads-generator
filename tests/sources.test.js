@@ -155,7 +155,7 @@ test('Quick-Capture raw text creates an intent-scored candidate without fetching
   assert.ok(candidate.contact_hints.phones.includes('+256772123456'));
   assert.ok(candidate.contact_hints.emails.includes('clinic@example.ug'));
   assert.ok(candidate.why_matched.length > 0);
-  assert.equal(candidate.signal_date, now.toISOString());
+  assert.equal(candidate.signal_date, null, 'capture time is not the original publication date');
 });
 
 test('Quick-Capture URL fetch extracts metadata and contact links; gated social URLs are not fetched', async () => {

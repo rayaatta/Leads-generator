@@ -108,7 +108,7 @@ router.post('/directory-import', asyncHandler(async (req, res) => {
       source_type: 'uganda_directory',
       source_name: candidate.source_name || 'Uganda directory',
       title: candidate.title || candidate.business_name || 'Directory listing',
-      signal_date: candidate.signal_date || new Date().toISOString(),
+      signal_date: candidate.signal_date || null,
       signal_strength: candidate.signal_strength || 'directory_gap',
     }, req.user.id, {
       website_status: candidate.website_gap_status || candidate.website_status || (candidate.website_url ? 'active' : 'none'),

@@ -1,11 +1,12 @@
 import { classifyCategoryGroup } from '../../sources/lead-score.js';
+import { DIRECTORY_SOURCE_TYPES } from '../../sources/intent-rules.js';
 import { computeServiceFit, getServicePlaybook, recommendServiceKey } from './service-playbook.js';
 
 // Evidence-led sales prioritisation. This layer deliberately sits beside the
 // existing website-gap and intent scores: it combines them without claiming
 // that a prospect is ready to buy when no buying signal has been recorded.
 
-export const SALES_INTELLIGENCE_VERSION = '2026-12-v4';
+export const SALES_INTELLIGENCE_VERSION = '2026-12-v6';
 
 const EXPLICIT_INTENT = [
   /\b(?:need|needs|looking for|searching for|want|wants|require|requires|hiring|recommend(?:ation)?)\b[^.!?\n]{0,100}\b(?:website|web developer|web designer|web design|landing page|online shop|e-?commerce|booking system|redesign|web presence)\b/i,
@@ -23,6 +24,16 @@ function text(value) {
 
 function norm(value) {
   return text(value).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+function sameWebsite(left, right) {
+  try {
+    const a = new URL(String(left));
+    const b = new URL(String(right));
+    return a.hostname.toLowerCase().replace(/^www\./, '') === b.hostname.toLowerCase().replace(/^www\./, '');
+  } catch {
+    return String(left || '').trim().toLowerCase() === String(right || '').trim().toLowerCase();
+  }
 }
 
 function list(value) {
@@ -211,14 +222,19 @@ function computeOpportunityGap(lead) {
     evidence.push('Website is marked as needing improvement.');
     if (!verified) gaps.push('Verify the reported website issues.');
   } else if (lead.website_status === 'exists') {
-    score = verified ? 18 : 32;
+    // A working website is not itself a reason to sell another website. Keep
+    // the baseline low until a concrete, observable weakness is found.
+    score = verified ? 5 : 8;
     confidence = verified ? 'verified' : 'source_recorded';
-    evidence.push(verified ? 'A website was checked and marked as present.' : 'A website URL is recorded, but has not been manually reviewed.');
+    evidence.push(verified
+      ? 'An existing website was checked; presence alone does not create a website opportunity.'
+      : 'A website URL is recorded. Its presence earns no opportunity bonus.');
+    gaps.push('Inspect the actual customer journey before proposing a redesign or upgrade.');
   } else if (lead.website_url) {
-    score = 30;
+    score = 8;
     confidence = 'source_recorded';
-    evidence.push('A website URL is recorded; its condition is not assessed.');
-    gaps.push('Review the website on mobile and check its enquiry journey.');
+    evidence.push('A website URL is recorded; no specific improvement has been established yet.');
+    gaps.push('Audit the website before deciding whether there is a service opportunity.');
   } else {
     gaps.push('Verify whether the business has a website.');
   }
@@ -234,8 +250,8 @@ function computeOpportunityGap(lead) {
     }
   }
 
-  const audit = lead.website_audit && lead.website_audit.requested_url === lead.website_url
-    ? lead.website_audit : null;
+  const audit = lead.website_audit && (!lead.website_audit.requested_url || !lead.website_url
+    || sameWebsite(lead.website_audit.requested_url, lead.website_url)) ? lead.website_audit : null;
   const auditKeys = new Set(['title', 'description', 'viewport', 'heading', 'contact', 'cta', 'image_alt', 'https', 'whatsapp', 'free_domain', 'wordpress_bloat', 'seo_spam']);
   const seenAuditKeys = new Set();
   const auditWarnings = (audit?.checks || []).filter((item) => {
@@ -244,14 +260,21 @@ function computeOpportunityGap(lead) {
     return true;
   });
   const hookItems = audit?.rayaatta_sales_hooks?.items || [];
-  const hookBonus = Math.min(30, Math.max(0, Math.round((Number(audit?.rayaatta_sales_hooks?.bonus_score) || 0) * 0.35)));
+  const hookKeys = new Set(hookItems.map((item) => item.key).filter(Boolean));
+  const additionalWarnings = auditWarnings.filter((item) => !hookKeys.has(item.key));
+  const hookBonus = Math.min(28, Math.max(0, Math.round((Number(audit?.rayaatta_sales_hooks?.bonus_score) || 0) * 0.4)));
+  const generalAuditBonus = Math.min(8, additionalWarnings.length * 2);
   if (auditWarnings.length || hookBonus > 0) {
-    const generalAuditBonus = Math.min(12, auditWarnings.length * 2);
     score = Math.min(95, score + generalAuditBonus + hookBonus);
     if (confidence === 'unknown') confidence = 'source_recorded';
     const labels = hookItems.map((item) => item.label?.toLowerCase()).filter(Boolean);
     evidence.push(`Public homepage HTML checks found: ${[...new Set([...auditWarnings.map((item) => item.label.toLowerCase()), ...labels])].join(', ')}. These are source-recorded technical/commercial signals, not a visual or conversion test.`);
     gaps.push('Manually review each flagged issue and test the enquiry journey before making claims in outreach.');
+  } else if (audit && lead.website_url && Number(audit.technical_score) >= 90) {
+    score = Math.min(score, 3);
+    confidence = 'source_recorded';
+    evidence.push(`The homepage audit scored ${Number(audit.technical_score)}/100 and found no flagged static checks or Rayaatta sales hooks. A basic website pitch is not currently justified.`);
+    gaps.push('Look for a separate business need before proposing website work.');
   }
 
   if (lead.website_url && !audit) {
@@ -286,9 +309,10 @@ function computeBuyingIntent(lead, now) {
   const signal = text(lead.intent_signal);
   const evidence = [];
   const gaps = [];
-  const age = dateAgeDays(lead.signal_date, now);
-  const explicit = signal && EXPLICIT_INTENT.some((pattern) => pattern.test(signal));
-  const related = signal && RELATED_INTENT.test(signal);
+  const directoryRecord = DIRECTORY_SOURCE_TYPES.has(String(lead.source_type || ''));
+  const age = directoryRecord ? null : dateAgeDays(lead.signal_date, now);
+  const explicit = !directoryRecord && signal && EXPLICIT_INTENT.some((pattern) => pattern.test(signal));
+  const related = !directoryRecord && signal && RELATED_INTENT.test(signal);
   const recordedScore = Number.isFinite(Number(lead.intent_score)) ? Number(lead.intent_score) : null;
   let score = 8;
   let confidence = 'unknown';
@@ -301,7 +325,7 @@ function computeBuyingIntent(lead, now) {
     score = Math.max(35, Math.min(70, recordedScore ?? 45));
     confidence = 'source_recorded';
     evidence.push('Recorded signal mentions a website or related digital service, but does not clearly request one.');
-  } else if (recordedScore !== null && (signal || lead.signal_date)) {
+  } else if (recordedScore !== null && signal && !directoryRecord) {
     score = Math.max(10, Math.min(65, Math.round(recordedScore * 0.65)));
     confidence = 'inferred';
     evidence.push('A source-derived intent score is available, but the original text does not show an explicit request.');
@@ -373,7 +397,8 @@ function computeContactConfidence(lead) {
 function computeTiming(lead, now) {
   const evidence = [];
   const gaps = [];
-  const age = dateAgeDays(lead.signal_date, now);
+  const directoryRecord = DIRECTORY_SOURCE_TYPES.has(String(lead.source_type || ''));
+  const age = directoryRecord ? null : dateAgeDays(lead.signal_date, now);
   let score = 15;
   let confidence = 'unknown';
   if (POSITIVE_STAGES.has(lead.stage)) {

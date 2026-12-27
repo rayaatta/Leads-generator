@@ -8,7 +8,9 @@ import {
 } from '../middleware/validate.js';
 import { SIGNAL_STATUSES, SIGNAL_STRENGTHS } from '../config/constants.js';
 import { createLead } from '../services/leads/lead-service.js';
-import { computeIntentScore } from '../services/signals/intent-service.js';
+import { computeIntentScore } from '../sources/intent-rules.js';
+import { scoreStoredSignal } from '../services/signals/signal-scoring.js';
+import { DIRECTORY_SOURCE_TYPES } from '../sources/intent-rules.js';
 import { ApiError, asyncHandler, ok } from '../utils/http.js';
 
 const router = Router();
@@ -46,11 +48,8 @@ router.get('/', asyncHandler(async (req, res) => {
   if (req.query.source_type) {
     q = q.eq('source_type', cleanString(req.query.source_type, 40));
   }
-  if (req.query.signal_strength) {
-    if (!SIGNAL_STRENGTHS.includes(req.query.signal_strength)) {
-      throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid signal strength filter.', { fields: { signal_strength: 'Invalid signal strength.' } });
-    }
-    q = q.eq('signal_strength', req.query.signal_strength);
+  if (req.query.signal_strength && !SIGNAL_STRENGTHS.includes(req.query.signal_strength)) {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid signal strength filter.', { fields: { signal_strength: 'Invalid signal strength.' } });
   }
   if (req.query.lead_id) {
     if (!isUUID(req.query.lead_id)) throw new ApiError(400, 'INVALID_ID', 'Invalid lead id.');
@@ -61,13 +60,20 @@ router.get('/', asyncHandler(async (req, res) => {
 
   const { data, error } = await q;
   if (error) throwDbError(error, 'Could not load signals.');
-  return ok(res, data || []);
+  // Recompute the visible scores from current rules so existing inbox records
+  // are corrected immediately after an upgrade, even if they were saved with
+  // old discovery-time recency or website-presence scoring.
+  let signals = (data || []).map((signal) => scoreStoredSignal(signal));
+  if (req.query.signal_strength) {
+    signals = signals.filter((signal) => signal.signal_strength === req.query.signal_strength);
+  }
+  return ok(res, signals);
 }));
 
 router.get('/:id', asyncHandler(async (req, res) => {
   const id = requireId(req);
   const signal = await findOwnedSignal(req, id);
-  return ok(res, signal);
+  return ok(res, scoreStoredSignal(signal));
 }));
 
 router.patch('/:id', asyncHandler(async (req, res) => {
@@ -136,13 +142,19 @@ router.post('/:id/add-to-crm', asyncHandler(async (req, res) => {
     || 'Captured lead';
   if (businessName.length < 2) businessName = 'Captured lead';
 
-  const intentText = value.intent_signal ?? signal.snippet ?? signal.title ?? '';
-  const signalDate = value.signal_date ?? signal.signal_date ?? null;
+  const intentText = [signal.title, signal.snippet, value.intent_signal]
+    .filter(Boolean).join('\n');
   const sourceType = value.source_type || signal.source_type || 'quick_capture';
-  const intentScore = value.intent_score ?? computeIntentScore({
+  const signalDate = value.signal_date ?? (DIRECTORY_SOURCE_TYPES.has(sourceType) ? null : signal.signal_date ?? null);
+  const intentScore = computeIntentScore({
     text: intentText,
     signal_date: signalDate,
+    signal_date_is_observed: !DIRECTORY_SOURCE_TYPES.has(sourceType),
     contact_hints: hints,
+    phone: value.phone ?? signal.phone_normalized ?? signal.phone ?? null,
+    email: value.email ?? signal.email ?? null,
+    website_url: value.website_url ?? signal.website_url ?? null,
+    website_status: value.website_status ?? signal.website_status ?? null,
     source_type: sourceType,
   }).score;
 

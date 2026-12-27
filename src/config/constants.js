@@ -71,7 +71,7 @@ export const SIGNAL_SOURCE_TYPES = [
   'manual',
 ];
 
-export const SIGNAL_STRENGTHS = ['high_intent', 'medium_intent', 'directory_gap'];
+export const SIGNAL_STRENGTHS = ['high_intent', 'medium_intent', 'directory_gap', 'business_prospect'];
 
 export const SIGNAL_STATUSES = ['new', 'saved', 'dismissed'];
 

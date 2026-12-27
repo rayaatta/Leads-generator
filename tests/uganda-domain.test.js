@@ -33,7 +33,7 @@ test('Uganda query sets expand per location and include required query examples'
   assert.ok(texts.some((t) => t.includes('site:reddit.com')));
   assert.ok(texts.some((t) => t.includes('clinic OR hotel OR restaurant OR school -"https"')));
   assert.ok(queries.every((q) => q.source_type === 'web_search'));
-  assert.ok(queries.every((q) => ['high_intent', 'medium_intent', 'directory_gap'].includes(q.signal_strength)));
+  assert.ok(queries.every((q) => ['high_intent', 'medium_intent', 'directory_gap', 'business_prospect'].includes(q.signal_strength)));
 
   const links = withLaunchLinks(queries.slice(0, 1))[0].launch_links;
   assert.match(links.google, /^https:\/\/www\.google\.com\/search\?q=/);
@@ -86,7 +86,7 @@ test('intent score awards zero for missing evidence and handles old signals', ()
   const now = new Date('2026-12-23T12:00:00Z');
   const empty = computeIntentScore({ text: 'hello', source_type: 'quick_capture', now });
   assert.equal(empty.score, 0);
-  assert.equal(empty.signal_strength, 'medium_intent');
+  assert.equal(empty.signal_strength, 'business_prospect');
 
   const old = computeIntentScore({
     text: 'Need a website in Kampala, call 0771234567',

@@ -36,25 +36,23 @@ Keyword tiers:
 | `directory_gap` | 15 | `source_type` is `uganda_directory`/`google_places` and website is missing/broken (`website_status` is `no_website`/`unavailable`, or a directory listing has no website link) |
 | `none` | 0 | No keyword or directory-gap evidence |
 
-Dates: use `signal_date` (post/listing date), falling back to `created_at`.
-If neither is a valid date, recency is 0. Days are whole 24-hour periods from
+Dates: use `signal_date` only when it is the original observed publication/request date. Never substitute a crawl, import, or `created_at` timestamp. Directory and registry records do not earn recency points from their discovery date. Missing or uncertain dates earn 0. Days are whole 24-hour periods from
 the evaluation time (`now`, injectable for tests). Uganda time is EAT (UTC+3);
 store ISO timestamps in UTC.
 
 ## 2. Signal strength and badges
 
-`signal_strength` is one of the three schema enum values:
+`signal_strength` is one of the four schema enum values:
 
-- `high_intent` → badge **High Intent**: explicit web/design need matched, OR
-  total score ≥ 65 (for non-directory-gap candidates).
+- `high_intent` → badge **High Intent**: an explicit request for web/design work is present in the source text. A high numeric score alone never creates buying intent.
 - `directory_gap` → badge **Directory Lead**: directory/Places source with a
   missing/broken website and no explicit need/service keyword (gap phrases like
   "order via WhatsApp" still count as `directory_gap`, not high intent).
-- `medium_intent` → badge **Medium Intent**: everything else (e.g. service
-  term mention, or a directory lead that also mentions web services).
+- `medium_intent` → badge **Medium Intent**: source text mentions relevant web/design services or a specific digital gap, but does not contain an explicit request.
+- `business_prospect` → badge **Business Prospect**: a potentially relevant business was found, but no buying-intent statement is recorded.
 
 Precedence: explicit need → `high_intent`; else directory gap without service
-terms → `directory_gap`; else score ≥ 65 → `high_intent`; else `medium_intent`.
+terms → `directory_gap`; else service/gap terms → `medium_intent`; else `business_prospect`.
 
 **Website Gap** is *not* an intent badge. It remains the badge for a lead with
 a verified Website Gap Score (`scoring-service.js`). A lead can show both the
@@ -65,8 +63,7 @@ other.
 `website_missing_or_broken`, `is_directory_gap`, `uganda_match`, `locations`,
 `age_days`, `contact_tier`) for filters and debugging.
 
-Suggested display: show badge + score (e.g. `High Intent · 82`), and list the
-`reasons` as "Why it matched". If `reasons` is empty, show the score as low /
+Suggested display: show the evidence badge and score separately. Show the score factors, point additions and deductions with their evidence; do not infer reasons from a numeric total. Directory records without a dated source statement are business prospects, not recent buying signals. If `reasons` is empty, show the score as low /
 unscored rather than inventing reasons.
 
 ## 3. Not-a-Fit reasons

@@ -24,7 +24,12 @@ export const CANDIDATE_SOURCE_TYPES = [
   'manual',
 ];
 
-export const SIGNAL_STRENGTHS = ['high_intent', 'medium_intent', 'directory_gap'];
+export const SIGNAL_STRENGTHS = ['high_intent', 'medium_intent', 'directory_gap', 'business_prospect'];
+
+const DIRECTORY_SOURCE_TYPES = new Set([
+  'uganda_directory', 'find_ug', 'nhfr_facilities', 'licensing_lists',
+  'professional_registers', 'jiji_ug', 'google_places',
+]);
 
 export const NOT_A_FIT_REASONS = INTENT_NOT_A_FIT_REASONS.map((reason) => reason.label);
 
@@ -127,7 +132,11 @@ export function normalizeCandidate(input = {}, { now = new Date() } = {}) {
   };
   const website_url = input.website_url || providedHints.website_url || extracted.website_url || null;
   contact_hints.website_url = website_url;
-  const signal_date = input.signal_date || now.toISOString();
+  // Never substitute discovery/crawl time for the publication date of a buying
+  // signal. Directory adapters often run today even when the business listing
+  // is years old, so their dates are ignored unless explicitly source-verified.
+  const signal_date = input.signal_date && (input.signal_date_is_observed === true || !DIRECTORY_SOURCE_TYPES.has(sourceType))
+    ? input.signal_date : null;
   const title = String(input.title || input.business_name || '').trim().slice(0, 300);
   const business_name = String(input.business_name || title || '').trim().slice(0, 200);
   const snippet = String(input.snippet || input.raw_text || '').trim().slice(0, 1500);
@@ -210,8 +219,8 @@ export function normalizeCandidate(input = {}, { now = new Date() } = {}) {
     photos_count: input.photos_count ?? input.source_meta?.photos_count ?? null,
     lead_score: leadScore.score,
     lead_grade: leadScore.grade,
-    score_reason_codes: leadScore.reason_codes,
-    score_reasons: leadScore.reasons,
+    score_reason_codes: [...leadScore.reason_codes, ...(leadScore.deductions || []).map((item) => item.code), ...(leadScore.observations || []).map((item) => item.code)],
+    score_reasons: [...leadScore.reasons, ...(leadScore.deductions || []), ...(leadScore.observations || [])],
     lead_score_flags: leadScore.flags,
     source_meta: input.source_meta && typeof input.source_meta === 'object' ? input.source_meta : {},
     website_lookup: input.website_lookup || input.source_meta?.website_lookup || null,

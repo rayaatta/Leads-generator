@@ -45,7 +45,7 @@ export function parseRawText(text, {
   const scored = scoreIntent({
     text: raw,
     contact_hints: hints,
-    signal_date: signal_date || now.toISOString(),
+    signal_date: signal_date || null,
     source_type: 'quick_capture',
     now,
   });
@@ -59,7 +59,7 @@ export function parseRawText(text, {
     contact_hints: hints,
     website_url: hints.website_url,
     website_status: hints.website_url ? 'exists' : 'unknown',
-    signal_date: signal_date || now.toISOString(),
+    signal_date: signal_date || null,
     signal_strength: scored.signal_strength,
     intent_score: scored.intent_score,
     why_matched: scored.why_matched,
@@ -170,7 +170,7 @@ export async function captureFromUrl(url, {
   const scored = scoreIntent({
     text: `${title}\n${snippet}`,
     contact_hints: hints,
-    signal_date: signal_date || now.toISOString(),
+    signal_date: signal_date || null,
     source_type,
     now,
   });
@@ -196,7 +196,7 @@ export async function captureFromUrl(url, {
     contact_hints: hints,
     website_url: hints.website_url,
     website_status: websiteStatus,
-    signal_date: signal_date || now.toISOString(),
+    signal_date: signal_date || null,
     signal_strength: scored.signal_strength,
     intent_score: scored.intent_score,
     why_matched: scored.why_matched,

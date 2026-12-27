@@ -33,7 +33,7 @@ test('sales intelligence combines the five dimensions with clear verified eviden
     stage: 'Ready to Contact',
   }, ICP, { now: NOW });
 
-  assert.equal(result.version, '2026-12-v4');
+  assert.equal(result.version, '2026-12-v6');
   assert.ok(result.overall_score >= 80);
   assert.equal(result.priority_tier, 'priority');
   assert.equal(result.dimensions.opportunity_gap.confidence, 'verified');
@@ -221,4 +221,18 @@ test('optional SQL migration adds audit evidence and owner-scoped outcome storag
   assert.match(sql, /create table if not exists public\.lead_feedback/i);
   assert.match(sql, /enable row level security/i);
   assert.match(sql, /owner_id = auth\.uid\(\)/i);
+});
+
+
+test('directory discovery date is not treated as a fresh buying signal or timing event', () => {
+  const result = computeSalesIntelligence({
+    business_name: 'Kampala Dental Clinic', category: 'Dental clinic', area: 'Kampala',
+    source_type: 'google_places', signal_date: NOW.toISOString(), intent_score: 65,
+    intent_signal: 'Dental clinic in Kampala. Looking for a web developer? Phone 07721234567.',
+    website_url: 'https://clinic.example.ug', website_status: 'exists', stage: 'New',
+  }, ICP, { now: NOW });
+  assert.ok(result.dimensions.buying_intent.score < 20);
+  assert.match(result.dimensions.buying_intent.gaps.join(' '), /No buying-intent statement/i);
+  assert.equal(result.dimensions.timing.score, 15);
+  assert.match(result.dimensions.timing.gaps.join(' '), /No dated buying signal/i);
 });

@@ -837,6 +837,7 @@
 .intent-high { background: var(--teal-soft); color: var(--teal-dark); }
 .intent-medium { background: var(--warning-soft); color: var(--warning); }
 .intent-directory { background: var(--info-soft); color: var(--info); }
+.intent-prospect { background: #EEF1F4; color: var(--navy); }
 .intent-gap { background: #E7EDF1; color: var(--navy); }
 
 .why-matched { font-size: 0.78rem; color: var(--muted); }
@@ -844,6 +845,12 @@
 .why-matched-label svg { width: 13px; height: 13px; }
 .why-matched ul { margin: 4px 0 0; padding-left: 18px; }
 .why-matched li { margin-bottom: 2px; }
+.signal-score-breakdown { margin-top: 8px; font-size: 0.78rem; color: var(--muted); }
+.signal-score-breakdown summary { cursor: pointer; display: inline-flex; align-items: center; gap: 5px; color: var(--navy); font-weight: 700; }
+.signal-score-breakdown summary svg { width: 13px; height: 13px; }
+.signal-score-breakdown-list { margin-top: 6px; padding: 4px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface, #fff); }
+.signal-score-breakdown .score-reason { font-size: 0.78rem; }
+.signal-score-breakdown .score-reason .pts { min-width: 48px; text-align: right; }
 .not-fit-reason { margin-top: 4px; }
 
 /* Signals inbox */

@@ -2,7 +2,7 @@ import { throwDbError } from '../../database/db-errors.js';
 import { ApiError } from '../../utils/http.js';
 import { computeScore } from './scoring-service.js';
 import { computeQualification } from './qualification-service.js';
-import { computeIntentScore } from '../signals/intent-service.js';
+import { computeIntentScore, DIRECTORY_SOURCE_TYPES } from '../../sources/intent-rules.js';
 import { computeSalesIntelligence, SALES_INTELLIGENCE_VERSION } from './sales-intelligence-service.js';
 import { runHomepageAudit } from './website-audit-service.js';
 import { attachRecommendedDemo } from '../outreach/demo-matcher.js';
@@ -169,10 +169,23 @@ export async function createLead(supabase, ownerId, input) {
   // Compute an intent score server-side when an intent signal is supplied but
   // no explicit score was provided. Never overwrites a provided valid score.
   if (row.intent_signal && row.intent_score === null) {
+    const sourceType = row.source_type || 'manual';
     row.intent_score = computeIntentScore({
       text: row.intent_signal,
+      title: row.business_name,
       signal_date: row.signal_date,
-      source_type: row.source_type,
+      signal_date_is_observed: !DIRECTORY_SOURCE_TYPES.has(sourceType),
+      source_type: sourceType,
+      website_url: row.website_url,
+      website_status: row.website_status,
+      phone: row.phone || row.phone_normalized,
+      email: row.email,
+      has_whatsapp: Boolean(row.has_whatsapp),
+      contact_hints: {
+        phones: [row.phone, row.phone_normalized].filter(Boolean),
+        emails: [row.email].filter(Boolean),
+        whatsapp: row.has_whatsapp ? ['whatsapp route recorded'] : [],
+      },
     }).score;
   }
 

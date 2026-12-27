@@ -1,6 +1,6 @@
 import { ApiError } from '../../utils/http.js';
 import { throwDbError } from '../../database/db-errors.js';
-import { computeIntentScore } from './intent-service.js';
+import { computeIntentScore, DIRECTORY_SOURCE_TYPES } from '../../sources/intent-rules.js';
 import { safeFetch, UrlSafetyError } from '../../sources/urlSafety.js';
 
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
@@ -171,13 +171,6 @@ function extractMeta(html) {
   };
 }
 
-function classifySignalStrength({ text, hasWebsite, sourceType }) {
-  const strongIntent = /\b(need(?:s|ed)?\s+(?:a\s+)?(?:new\s+)?website|looking\s+for\s+(?:a\s+)?(?:web\s*(?:site)?\s*developer|web\s*designer|website)|want(?:s|ed)?\s+(?:a\s+)?website|build\s+(?:me\s+|us\s+)?(?:a\s+)?website|website\s+redesign|web\s+developer|web\s+designer|online\s+shop|e-?commerce|booking\s+system|landing\s+page)\b/i;
-  if (strongIntent.test(text || '')) return 'high_intent';
-  if (sourceType === 'uganda_directory' && !hasWebsite) return 'directory_gap';
-  if (hasWebsite === false && sourceType === 'uganda_directory') return 'directory_gap';
-  return 'medium_intent';
-}
 
 function titleFromUrl(urlString) {
   try {
@@ -233,23 +226,24 @@ export async function captureSignal(supabase, ownerId, input, options = {}) {
   if (!sourceName) sourceName = input.url ? titleFromUrl(finalUrl || input.url) : 'Quick Capture';
 
   const signalText = `${title}\n${snippet}\n${text}`;
-  const signalStrength = classifySignalStrength({
-    text: signalText,
-    hasWebsite: Boolean(websiteUrl),
-    sourceType: input.source_type || 'quick_capture',
-  });
-  const signalDate = input.signal_date || new Date().toISOString();
+  const sourceType = input.source_type || 'quick_capture';
+  const signalDate = input.signal_date || null;
   const intent = computeIntentScore({
     text: signalText,
+    title,
+    snippet,
     signal_date: signalDate,
+    signal_date_is_observed: !DIRECTORY_SOURCE_TYPES.has(sourceType),
     contact_hints: hints,
-    source_type: input.source_type || 'quick_capture',
+    source_type: sourceType,
+    website_url: websiteUrl,
   });
+  const signalStrength = intent.signal_strength;
 
   const row = {
     owner_id: ownerId,
     lead_id: null,
-    source_type: input.source_type || 'quick_capture',
+    source_type: sourceType,
     source_name: sourceName,
     source_url: input.source_url || finalUrl || null,
     title,
@@ -282,7 +276,7 @@ export async function captureSignal(supabase, ownerId, input, options = {}) {
       signal_strength: signal.signal_strength,
       signal_date: signal.signal_date,
       intent_score: intent.score,
-      intent_label: intent.label,
+      intent_label: intent.signal_strength,
       intent_reasons: intent.reasons,
     },
     fetch: { fetched, fetch_error: fetchError, final_url: finalUrl },

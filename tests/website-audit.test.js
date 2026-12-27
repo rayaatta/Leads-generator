@@ -131,7 +131,7 @@ test('website audit persists a timestamped report and a timeline entry for the l
 
   assert.equal(result.lead.website_audit_at, NOW.toISOString());
   assert.equal(db.rows.leads[0].website_audit.technical_score, result.audit.technical_score);
-  assert.equal(db.rows.leads[0].sales_intelligence.version, '2026-12-v4');
+  assert.equal(db.rows.leads[0].sales_intelligence.version, '2026-12-v6');
   assert.equal(db.rows.lead_activities[0].activity_type, 'website_audit');
   assert.equal(db.rows.lead_activities[0].owner_id, 'owner-1');
 });

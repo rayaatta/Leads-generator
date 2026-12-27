@@ -7,6 +7,7 @@ const STRENGTH_BADGES = {
   high_intent: { label: 'High Intent', cls: 'intent-high', iconName: 'sparkles' },
   medium_intent: { label: 'Medium Intent', cls: 'intent-medium', iconName: 'target' },
   directory_gap: { label: 'Directory Lead', cls: 'intent-directory', iconName: 'globe' },
+  business_prospect: { label: 'Business Prospect', cls: 'intent-prospect', iconName: 'building-2' },
 };
 
 export function intentBadgeInfo(entity) {
@@ -18,11 +19,10 @@ export function intentBadgeInfo(entity) {
   const websiteUrl = entity.website_url || '';
 
   if (STRENGTH_BADGES[strength]) return STRENGTH_BADGES[strength];
-  if (score !== null && Number.isFinite(score)) {
-    if (score >= 70) return STRENGTH_BADGES.high_intent;
-    if (score >= 40) return STRENGTH_BADGES.medium_intent;
-  }
   if (sourceType === 'uganda_directory') return STRENGTH_BADGES.directory_gap;
+  // A numeric score alone cannot prove buying intent. Treat legacy records
+  // without an explicit strength as ordinary business prospects.
+  if (score !== null && Number.isFinite(score)) return STRENGTH_BADGES.business_prospect;
   if (websiteStatus === 'no_website' || (!websiteUrl && websiteStatus === 'not_verified' && (sourceType === 'quick_capture' || sourceType === 'web_search' || sourceType === 'rss_intent'))) {
     return { label: 'Website Gap', cls: 'intent-gap', iconName: 'globe' };
   }

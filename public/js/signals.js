@@ -94,6 +94,22 @@ function websiteResearchHtml(signal) {
   return `<div class="signal-research mt-2">${parts.join('<div class="divider my-1"></div>')}</div>`;
 }
 
+function scoreExplanationHtml(signal) {
+  const reasons = Array.isArray(signal.score_reasons) ? signal.score_reasons : [];
+  if (!reasons.length) return '';
+  const total = Number(signal.lead_score);
+  const scoreLabel = Number.isFinite(total) ? ` · ${total}/100` : '';
+  return `<details class="signal-score-breakdown mt-2">
+    <summary>${icon('sliders-horizontal')} Why this score${escapeHtml(scoreLabel)}</summary>
+    <div class="signal-score-breakdown-list">${reasons.map((reason) => {
+      const points = Number(reason.points) || 0;
+      const pointsText = points > 0 ? `+${points}` : points < 0 ? `−${Math.abs(points)}` : 'No change';
+      const pointsClass = points < 0 || points === 0 ? 'pts zero' : 'pts';
+      return `<div class="score-reason"><div><div>${escapeHtml(reason.label || reason.code || 'Scoring factor')}</div><div class="small muted">${escapeHtml(reason.evidence || 'Recorded scoring factor.')}</div></div><span class="${pointsClass}">${escapeHtml(pointsText)}</span></div>`;
+    }).join('')}</div>
+  </details>`;
+}
+
 function statusBadge(signal) {
   if (signal.status === 'saved') return '<span class="badge badge-success">Added to CRM</span>';
   if (signal.status === 'dismissed') return `<span class="badge badge-outline">${icon('x')} Not a fit${signal.dismiss_reason ? `: ${escapeHtml(notAFitReasonLabel(signal.dismiss_reason))}` : ''}</span>`;
@@ -103,7 +119,7 @@ function statusBadge(signal) {
 function strengthBadge(signal) {
   const s = signal.signal_strength;
   if (!s) return '';
-  const cls = s === 'high_intent' ? 'intent-high' : s === 'directory_gap' ? 'intent-directory' : 'intent-medium';
+  const cls = s === 'high_intent' ? 'intent-high' : s === 'directory_gap' ? 'intent-directory' : s === 'business_prospect' ? 'intent-prospect' : 'intent-medium';
   return `<span class="badge intent-badge ${cls}">${escapeHtml(SIGNAL_STRENGTH_LABELS[s] || s)}</span>`;
 }
 
@@ -143,6 +159,7 @@ function signalCardHtml(signal) {
         </div>
       </div>
       ${websiteResearchHtml(signal)}
+      ${scoreExplanationHtml(signal)}
       ${whyMatchedHtml(signal)}
       ${signal.not_a_fit_reason || signal.dismiss_reason ? `<div class="not-fit-reason"><span class="badge badge-outline">${icon('x')} Not a fit: ${escapeHtml(notAFitReasonLabel(signal.not_a_fit_reason || signal.dismiss_reason))}</span></div>` : ''}
       ${isNew ? `

@@ -186,6 +186,7 @@ export const SIGNAL_STRENGTH_LABELS = {
   high_intent: 'High intent',
   medium_intent: 'Medium intent',
   directory_gap: 'Directory gap',
+  business_prospect: 'Business prospect',
 };
 
 export function sourceTypeLabel(type) {

@@ -10,6 +10,7 @@ import { parseUtbHtml, parseUhoaHtml, parseMoesTokens, parseUgapriviHtml } from 
 import { parseUlsTokens, parseIcpauListHtml, parseIcpauDetailHtml, parseErbTokens } from '../src/sources/professionalRegistersAdapter.js';
 import { parseJijiHtml } from '../src/sources/jijiAdapter.js';
 import { normalizeCandidate, candidateIdentities } from '../src/sources/candidate.js';
+import { auditHtmlForRayaatta } from '../src/services/leads/website-audit-service.js';
 
 test('100-point lead score uses reason codes and grades', () => {
   const now = new Date('2026-12-25T00:00:00Z');
@@ -102,6 +103,9 @@ test('unlisted websites stay capped until absence is verified; large institution
   assert.equal(institution.score, 40);
   assert.equal(institution.grade, 'D');
   assert.equal(institution.flags.institutional_review_required, true);
+  assert.ok(institution.reason_codes.includes('large_institution_cap'));
+  assert.equal(institution.display_reasons.reduce((sum, reason) => sum + Number(reason.points || 0), 0), institution.score,
+    'the displayed score factors, including caps, should add up to the final score');
 
   const confirmed = computeLeadScore({
     business_name: 'Ntinda Dental Clinic', category: 'Dental clinic', website_status: 'no_website',
@@ -276,4 +280,69 @@ test('candidate dedupe identities include normalized phone, name and specific ad
   assert.ok(ids.some((id) => id.startsWith('address:')));
   const generic = candidateIdentities(normalizeCandidate({ source_type: 'manual', title: 'A', address: 'Kampala' }));
   assert.equal(generic.some((id) => id.startsWith('address:')), false);
+});
+
+
+test('website presence lowers the baseline; only specific issues restore opportunity points', () => {
+  const shared = {
+    business_name: 'Kampala Dental Clinic', category: 'Dental clinic',
+    rating: 4.5, review_count: 25, address: 'Kampala',
+    contact_hints: { phones: ['+256772123456'] },
+  };
+  const unlisted = computeLeadScore({ ...shared, website_status: 'none' });
+  const existing = computeLeadScore({
+    ...shared, website_url: 'https://clinic.example.ug', website_status: 'exists',
+  });
+  assert.ok(existing.score < unlisted.score, 'recorded website should reduce the score versus an unlisted website');
+  assert.ok(existing.deductions.some((reason) => reason.code === 'existing_website_baseline' && reason.points === -8));
+
+  const hosted = computeLeadScore({
+    ...shared, website_url: 'https://baksmiles.netlify.app', website_status: 'exists',
+  });
+  assert.ok(hosted.score > existing.score, 'free subdomain should add a specific upgrade opportunity');
+  assert.ok(hosted.reason_codes.includes('website_free_subdomain'));
+  assert.equal(hosted.display_reasons.reduce((sum, reason) => sum + Number(reason.points || 0), 0), hosted.score);
+
+  const http = computeLeadScore({
+    ...shared, website_url: 'http://clinic-example.ug', website_status: 'exists',
+  });
+  assert.ok(http.score > existing.score, 'HTTP-only site should add a specific SSL opportunity');
+  assert.ok(http.reason_codes.includes('website_http_only'));
+
+  const cleanAudit = computeLeadScore({
+    ...shared,
+    website_url: 'https://clinic.example.ug', website_status: 'exists',
+    website_audit: {
+      requested_url: 'https://clinic.example.ug', technical_score: 100,
+      checks: [{ key: 'https', status: 'pass' }, { key: 'viewport', status: 'pass' }],
+      rayaatta_sales_hooks: { bonus_score: 0, signals: [], items: [] },
+    },
+  });
+  assert.ok(cleanAudit.score < existing.score, 'a clean audited website should reduce the opportunity further');
+  assert.ok(cleanAudit.deductions.some((reason) => reason.code === 'existing_site_reduces_opportunity'));
+});
+
+
+test('URL-level domain and SSL findings are not counted twice when a homepage audit is present', () => {
+  const url = 'http://exampleclinic.netlify.app';
+  const hookReport = auditHtmlForRayaatta(url, '<html><head><title>Clinic</title></head><body><h1>Clinic</h1></body></html>', 900);
+  const score = computeLeadScore({
+    business_name: 'Example Dental Clinic', category: 'Dental clinic',
+    website_url: url, website_status: 'exists',
+    website_audit: {
+      requested_url: url,
+      technical_score: 40,
+      checks: [{ key: 'https', status: 'warning' }, { key: 'viewport', status: 'warning' }],
+      rayaatta_sales_hooks: {
+        items: hookReport.items,
+        signals: hookReport.signals,
+        bonus_score: hookReport.bonusScore,
+      },
+    },
+  });
+  const auditReason = score.reasons.find((reason) => reason.code === 'website_audit_sales_hooks');
+  assert.ok(auditReason);
+  assert.match(auditReason.label, /No WhatsApp route detected|Missing mobile viewport/i);
+  assert.doesNotMatch(auditReason.label, /Free or hosted subdomain|HTTP-only website/i);
+  assert.equal(score.display_reasons.reduce((sum, reason) => sum + Number(reason.points || 0), 0), score.score);
 });
