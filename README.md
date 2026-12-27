@@ -17,24 +17,76 @@ Requirements: Node.js 20+ only. No Supabase project, database server or `.env` f
 
 ```bash
 cd rayaatta-leads
-npm install        # already included in the zip bundle's node_modules/ folder
+npm install        # install the small production dependency set
 npm run dev        # http://localhost:3000
 ```
 
 On first run the server automatically creates `data/db.json` from an empty template. Open `http://localhost:3000`, click **Create account**, sign up with any email/password (stored locally, password hashed with scrypt), and start using the app. Data persists across page refreshes and server restarts in the JSON file.
 
-> **Note for this workspace / zip bundle:** `node_modules/` is not kept inside the workspace mount, but the delivered `rayaatta-leads.zip` bundle **includes `node_modules/`**, so it can run with just `npm run dev` after unzipping (no separate install needed). On a normal machine without the bundled dependencies, run `npm install` once inside `rayaatta-leads/` first. Dependencies are the five lightweight packages `express`, `cookie-parser`, `dotenv`, `express-rate-limit`, `helmet`; `@supabase/supabase-js` has been removed.
+The project archive contains source code and the lockfile, not a prebuilt `node_modules/` directory. Install dependencies once after extracting. The runtime dependencies are `express`, `cookie-parser`, `dotenv`, `express-rate-limit`, and `helmet`; no frontend build system or external database is required.
 
-Run tests (no credentials or network needed):
+Run the project checks and automated tests (no credentials or live services needed):
 
 ```bash
-npm test
-# or: node --test tests/*.test.js
+npm run check   # parse JavaScript and verify local HTML asset references
+npm test        # run the full node:test suite
+npm run verify  # run both checks
 ```
 
 ---
 
-## 2. Data storage (JSON file)
+## 2. Product experience
+
+The interface is built as one consistent workspace rather than a set of unrelated admin pages. The shared design layer provides:
+
+- A grouped, responsive navigation system with a remembered desktop collapse preference and keyboard-operable mobile drawer.
+- A clear prospecting flow: discover businesses, review intent signals, qualify and organise leads, then manage follow-ups.
+- Consistent typography, spacing, status colours, forms, tables, loading states and empty states across every screen.
+- Accessible dialogs with focus management, escape-to-close behaviour, and visible focus states.
+- A focused overview with a live pipeline snapshot and a daily discovery-agent summary.
+
+The visual direction borrows broad product principles from modern prospecting tools: explain the workflow, keep lead evidence visible, make filters and next actions easy to find, and keep review separate from automated execution. It does not rely on external UI frameworks or copy another product's interface.
+
+---
+
+## 3. Sales intelligence and outcome learning
+
+Every saved lead receives a separate, server-computed **Sales Intelligence** snapshot with six explainable dimensions:
+
+- **Ideal customer fit:** compares recorded industry, area, website condition and suggested service against the saved ICP.
+- **Website opportunity gap:** distinguishes verified website gaps from unverified or simply unlisted website information.
+- **Buying intent:** uses recorded signal text and age; an explicit request is treated differently from a general website mention.
+- **Contact confidence:** distinguishes contact details merely recorded from phone/email routes and decision-maker details that have been marked verified.
+- **Timing:** considers signal freshness, current pipeline stage and very recent contact attempts.
+- **Service fit:** maps the prospect to one of Rayaatta's actual offers—business website, website refresh, product catalogue or enquiry/booking landing page.
+
+The app keeps two scores separate. **Sales priority** includes buying intent and timing; **Service opportunity** prioritises fit for Rayaatta's services, observable website opportunity and contactability, so a good passive target is not buried simply because it has not posted a request. Neither score is a purchase probability. Both are internal prioritisation aids, not guarantees. Each dimension contains evidence, confidence and missing-information notes. An absent directory URL is never proof that a business has no website, and the UI suggests practical next actions instead of inventing a decision-maker.
+
+The Sales Intelligence page includes five Uganda-focused prospecting plays: clinics/pharmacies, hospitality, retail catalogues, professional services, and schools/training. Each play includes one-click Google web and Google Maps search shortcuts, target areas, fit checks and reasons to disqualify a poor-fit record. These search links are a no-API-key workaround, not verified lead lists. Review the business and website before saving it as a prospect. The lead detail page recommends a service-specific offer and discovery questions from the available evidence.
+
+The lead profile stores optional decision-maker name, role, public source URL and verification date, plus a separate contact-channel verification date. Only mark these as verified after checking a reliable source or confirming the details directly. The lead detail page can run a user-triggered homepage audit against the saved public website URL. It inspects returned HTML for HTTPS, title/description metadata, viewport declaration, language, H1 structure, image alt attributes and contact/enquiry routes. The audit is bounded by response-size and timeout limits and uses the project's SSRF-safe fetcher, which blocks private/internal addresses and gated social platforms. Static HTML findings remain source-recorded evidence, not verified visual defects; inspect the page on a real phone and test its enquiry journey before mentioning problems in outreach.
+
+The **Record what happened** form captures positive replies, meetings, proposal requests, wins, non-interest, no response, bad contact details and not-a-fit outcomes. These structured records power the Sales Intelligence page, which compares results by category, discovery source, area and suggested service. Groups with fewer than five outcomes are flagged as small samples; the app does not silently change ICP targets or scoring weights from weak evidence. The score is recalculated when the saved ICP changes, and recent contact attempts are protected from being incorrectly promoted by a manual pipeline-stage change.
+
+## 4. Practical prospecting workflow for Rayaatta
+
+Use this as a repeatable internal routine rather than treating the app as a bulk scraper:
+
+1. **Choose one service lane for the session.** Start with one segment (for example, retail product catalogues or clinics) and one or two target areas. Focused searches are easier to qualify than broad Kampala-wide lists.
+2. **Research and capture a small batch.** Use the built-in discovery sources, prospecting search links, public directories and manual referrals. Save the original source URL/query. Do not treat a Google result or a social profile as a verified business record.
+3. **Verify the basics before scoring heavily.** Confirm that the business is operating, identify its correct website (including social-only presence), check its customer enquiry path and record a public business contact. Use `verified_at` and contact verification fields only after checking the source.
+4. **Run the homepage audit where a public website exists.** Treat static warnings as inspection leads, not proven defects. Check the site on a real phone and test the contact/booking/order route. Save only concrete observations.
+5. **Use the suggested offer as a starting hypothesis.** The app proposes a business website, refresh, catalogue or landing page. Confirm the real commercial problem in a conversation before preparing a proposal.
+6. **Personalise one useful opening.** Mention one relevant, observable detail and offer one specific improvement. Do not claim a conversion, speed, accessibility or SEO problem unless it has actually been checked. Outreach drafts are drafts only and are never sent automatically.
+7. **Record the result.** Log the channel and outcome, set a follow-up, and review patterns by service, area and source only after there are enough outcomes. The app flags small samples; do not change your targeting based on one reply.
+
+A practical first pilot is 10–15 carefully checked prospects per service lane, not hundreds of unreviewed listings. Track time spent, valid contact routes, conversations, proposals and wins. This shows whether the workflow saves time and produces real opportunities.
+
+The current app can automate its local scoring, record keeping, static homepage checks and template drafting. Live discovery coverage depends on configured providers and source availability; email verification, decision-maker enrichment, real-time social listening, browser-rendered audits and automated outreach are not claimed as built-in capabilities.
+
+---
+
+## 4. Data storage (JSON file)
 
 All data is stored in **one human-readable JSON file**, by default:
 
@@ -55,6 +107,7 @@ Structure:
     "sessions": [],
     "leads": [],
     "lead_activities": [],
+    "lead_feedback": [],
     "follow_up_tasks": [],
     "google_place_refs": [],
     "import_batches": [],
@@ -68,7 +121,7 @@ Structure:
 }
 ```
 
-Existing data files are migrated automatically on load: missing tables are added and existing leads receive safe defaults for the optional intent fields (`source_type: "manual"`, `source_url: null`, `intent_signal: null`, `signal_date: null`, `intent_score: null`, `not_a_fit_reason: null`).
+Existing data files are migrated automatically on load: missing tables are added and existing leads receive safe defaults for optional intent, contact-verification, sales-intelligence and homepage-audit fields. Existing scores and records are preserved.
 
 - Every record gets a UUID `id`, `created_at` / `updated_at` timestamps and an `owner_id` (the signed-in local user's id). Reads/writes in routes filter by `owner_id`, so multiple local accounts on the same machine stay isolated.
 - **Atomic + safe writes:** every mutation is serialized through an in-process queue, applied to a cloned copy, written to a temporary file in the same directory, then renamed over `data/db.json`. A crash or concurrent request cannot leave a half-written file; if the disk write fails the in-memory state is rolled back.
@@ -84,7 +137,7 @@ Existing data files are migrated automatically on load: missing tables are added
 
 ---
 
-## 3. Optional configuration
+## 5. Optional configuration
 
 Copy `.env.example` to `.env` only if you want optional integrations. Never commit `.env`.
 
@@ -117,7 +170,7 @@ Supabase is **no longer required or used** by the application. The old SQL migra
 
 ---
 
-## 4. Project structure
+## 6. Project structure
 
 ```
 rayaatta-leads/
@@ -125,20 +178,20 @@ rayaatta-leads/
 │   └── db.json                  # auto-created local JSON data file (empty template)
 ├── public/
 │   ├── index.html, login.html, discover.html, leads.html, lead-details.html,
-│   │   pipeline.html, follow-ups.html, imports.html, settings.html
-│   ├── css/{main,components,responsive}.css
-│   ├── js/{api,auth,ui,dashboard,discover,leads,lead-details,pipeline,follow-ups,imports,settings}.js
+│   │   pipeline.html, follow-ups.html, imports.html, settings.html, signals.html, intelligence.html
+│   ├── css/{main,components,responsive,polish}.css
+│   ├── js/{api,auth,ui,dashboard,discover,leads,lead-details,intelligence,pipeline,follow-ups,imports,settings}.js
 │   └── assets/logo.svg
 ├── src/
 │   ├── server.js, app.js
 │   ├── config/{environment,constants}.js
 │   ├── database/{json-store,db-errors}.js
 │   ├── middleware/{auth,validate,error-handler}.js
-│   ├── routes/{auth,storage,dashboard,discovery,discovery-presets,saved-searches,leads,activities,follow-ups,icp,imports,capture,signals,agent-runs}.routes.js
+│   ├── routes/{auth,storage,dashboard,discovery,discovery-presets,saved-searches,leads,activities,intelligence,follow-ups,icp,imports,capture,signals,agent-runs}.routes.js
 │   ├── services/
 │   │   ├── auth/auth-service.js
 │   │   ├── discovery/{google-places,presets,query-builder}.js
-│   │   ├── leads/{lead-service,scoring-service,qualification-service}.js
+│   │   ├── leads/{lead-service,scoring-service,qualification-service,sales-intelligence-service,feedback-service,website-audit-service}.js
 │   │   ├── signals/{capture-service,intent-service}.js
 │   │   ├── agent/agent-runner.js
 │   │   ├── imports/csv-service.js
@@ -146,7 +199,8 @@ rayaatta-leads/
 │   ├── data/discovery-presets.js
 │   └── utils/http.js
 ├── supabase/migrations/          # legacy optional reference only (unused)
-├── tests/ (node:test; includes local JSON/auth end-to-end tests)
+├── scripts/check.js               # dependency-free JavaScript / asset checks
+├── tests/ (node:test; includes local JSON/auth and source-adapter tests)
 ├── docs/PHASE_REPORT.md
 ├── .env.example
 ├── .gitignore
@@ -158,7 +212,7 @@ rayaatta-leads/
 
 - **JSON store query interface:** `src/database/json-store.js` exposes a small `.from(table).select/insert/update/delete` builder so routes and services keep clear, validated queries. It implements filters, search (`or`/`ilike`), sorting, pagination, single/maybeSingle, unique constraints (`users.email`, owner+name on custom presets/saved searches), UUID ids, timestamps and atomic persistence.
 - **Local sessions + ownership:** `src/middleware/auth.js` verifies the httpOnly session token and attaches the local user; every route still filters by `req.user.id` (`owner_id`), preserving owner-scoped data isolation.
-- **Never trust the client:** `owner_id`, `opportunity_score`, `score_reasons`, qualification scores/reasons are ignored if sent by the browser. Scores are always computed server-side from verified observations.
+- **Never trust the client:** `owner_id`, `opportunity_score`, `score_reasons`, qualification scores/reasons and sales-intelligence snapshots are ignored if sent by the browser. Scores are always computed server-side from recorded evidence.
 - **Validation & errors:** every write validates whitelisted fields first (`src/middleware/validate.js`); consistent JSON errors `{ error: { code, message, details? } }`.
 - **Security:** Helmet with CSP (same-origin scripts only), `x-powered-by` disabled, rate limiting on `/api` and stricter on `/api/auth`, `/api/discovery/search`, `/api/capture` and `/api/agent-runs/run-now`, JSON body limit 2 MB, CSV max 1 MB / 2,000 rows, safe CSV parser. Quick-Capture URL fetches only public `http(s)` pages with a 5-second timeout, size cap, manual redirect validation and private/localhost address blocking (SSRF guard); no headless browsers and no scraping of gated platforms.
 - **Archive, don't delete:** archiving sets `archived_at` and keeps all history. Permanent delete exists but is confirmation-gated and secondary in the UI.
@@ -166,7 +220,7 @@ rayaatta-leads/
 
 ---
 
-## 5. API overview
+## 6. API overview
 
 All `/api/*` routes except `/api/health` and `/api/auth/*` require a signed-in local session. All data is scoped to the signed-in user.
 
@@ -213,7 +267,7 @@ All `/api/*` routes except `/api/health` and `/api/auth/*` require a signed-in l
 
 ---
 
-## 6. Lead source & qualification metadata
+## 7. Lead source & qualification metadata
 
 Leads store source and qualification metadata (accepted through `POST /api/leads` and `PATCH /api/leads/:id`):
 
@@ -228,7 +282,7 @@ Built-in search presets are read-only code (`src/data/discovery-presets.js`); cu
 
 ---
 
-## 7. Signals inbox, Quick-Capture & agent runs
+## 8. Signals inbox, Quick-Capture & agent runs
 
 ### `lead_signals` table
 
@@ -258,7 +312,7 @@ Agent settings are stored per owner in `agent_settings` (`enabled`, `run_time` i
 
 ---
 
-## 8. Scoring model (0–100, server-side)
+## 9. Scoring model (0–100, server-side)
 
 Points are only awarded when `verified_at` is set (manual research marked verified):
 
@@ -275,7 +329,7 @@ Classification: **High ≥ 70**, **Medium 40–69**, **Low < 40**. The score is 
 
 ---
 
-## 9. Testing
+## 10. Testing
 
 ```bash
 npm test
@@ -291,7 +345,7 @@ Tests use Node's built-in test runner. They include:
 
 ---
 
-## 10. Deployment notes
+## 11. Deployment notes
 
 - Run `npm run dev` locally, or `npm start` in production. The server serves both the API and the static frontend from `public/`.
 - Persist the `data/` directory (or the file pointed to by `DATA_FILE`) on your host/volume and back it up regularly.
