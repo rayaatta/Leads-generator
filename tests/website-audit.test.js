@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { runHomepageAudit } from '../src/services/leads/website-audit-service.js';
+import { auditHtmlForRayaatta, runHomepageAudit } from '../src/services/leads/website-audit-service.js';
 
 const lookup = async () => [{ address: '93.184.216.34', family: 4 }];
 const NOW = new Date('2026-12-25T10:00:00.000Z');
@@ -8,6 +8,41 @@ const NOW = new Date('2026-12-25T10:00:00.000Z');
 function htmlResponse(html, { status = 200, contentType = 'text/html; charset=utf-8' } = {}) {
   return new Response(html, { status, headers: { 'content-type': contentType } });
 }
+
+
+test('Rayaatta audit hooks distinguish HTTP, hosted domains, absent WhatsApp, mobile markup, WP bloat and spam', () => {
+  const html = `<html><head></head><body><p>ghostwriter</p><div class="wp-content elementor">${'content '.repeat(40000)}</div></body></html>`;
+  const result = auditHtmlForRayaatta('http://studio-demo.netlify.app', html, 3100);
+  const keys = result.items.map((item) => item.key);
+  for (const key of ['free_domain', 'https', 'whatsapp', 'wordpress_bloat', 'viewport', 'seo_spam']) {
+    assert.ok(keys.includes(key), `expected ${key} to be detected`);
+  }
+  assert.ok(result.bonusScore >= 90);
+  assert.equal(result.metrics.is_wordpress, true);
+});
+
+test('Rayaatta audit does not flag custom HTTPS sites with WhatsApp and valid viewport', () => {
+  const html = `<html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><a href="https://wa.me/256700000001">WhatsApp</a></body></html>`;
+  const result = auditHtmlForRayaatta('https://custom.example.ug', html, 600);
+  assert.deepEqual(result.items, []);
+  assert.equal(result.bonusScore, 0);
+});
+
+test('plain WhatsApp text does not count as a working booking or contact route', () => {
+  const html = '<html><body><footer>Contact us on WhatsApp</footer></body></html>';
+  const result = auditHtmlForRayaatta('https://custom.example.ug', html, 600);
+  assert.ok(result.items.some((item) => item.key === 'whatsapp'));
+});
+
+test('actionable WhatsApp buttons are recognised as contact routes', async () => {
+  const audit = await runHomepageAudit('https://example.ug', {
+    lookup,
+    now: () => NOW,
+    fetchImpl: async () => htmlResponse('<html><head><meta name="viewport" content="width=device-width"></head><body><h1>Example</h1><button class="whatsapp-button">WhatsApp us</button></body></html>'),
+  });
+  assert.equal(audit.metrics.has_whatsapp, true);
+  assert.equal(audit.checks.find((item) => item.key === 'contact').status, 'pass');
+});
 
 test('homepage audit reports observable HTML, security and enquiry signals without claiming a browser test', async () => {
   const html = `<!doctype html>
@@ -96,7 +131,7 @@ test('website audit persists a timestamped report and a timeline entry for the l
 
   assert.equal(result.lead.website_audit_at, NOW.toISOString());
   assert.equal(db.rows.leads[0].website_audit.technical_score, result.audit.technical_score);
-  assert.equal(db.rows.leads[0].sales_intelligence.version, '2026-12-v3');
+  assert.equal(db.rows.leads[0].sales_intelligence.version, '2026-12-v4');
   assert.equal(db.rows.lead_activities[0].activity_type, 'website_audit');
   assert.equal(db.rows.lead_activities[0].owner_id, 'owner-1');
 });

@@ -535,3 +535,111 @@ export async function collectWebSearchCandidates({
     queries: queryList,
   };
 }
+
+const WEBSITE_LOOKUP_STOPWORDS = new Set([
+  'the', 'and', 'for', 'of', 'in', 'at', 'on', 'uganda', 'kampala', 'entebbe', 'jinja',
+  'wakiso', 'mbarara', 'gulu', 'hospital', 'clinic', 'medical', 'centre', 'center',
+  'health', 'services', 'service', 'company', 'limited', 'ltd', 'group', 'official',
+  'website', 'homepage', 'ug', 'co', 'com',
+]);
+const WEBSITE_LOOKUP_BLOCKED_HOSTS = [
+  'facebook.com', 'instagram.com', 'linkedin.com', 'tiktok.com', 'x.com', 'twitter.com',
+  'youtube.com', 't.me', 'wa.me', 'whatsapp.com', 'yellow.ug', 'find.ug', 'jiji.ug',
+  'mapcarta.com', 'wikipedia.org', 'tripadvisor.com', 'booking.com', 'yelp.com',
+  'zoominfo.com', 'rocketreach.co', 'crunchbase.com', 'google.com', 'bing.com',
+  'duckduckgo.com', 'directory',
+];
+
+function websiteLookupTokens(value) {
+  return String(value || '').toLowerCase().replace(/&/g, ' and ')
+    .split(/[^a-z0-9]+/).filter((token) => token.length >= 3 && !WEBSITE_LOOKUP_STOPWORDS.has(token));
+}
+
+function isDirectoryOrSocialHost(hostname) {
+  const host = String(hostname || '').toLowerCase().replace(/^www\./, '');
+  return WEBSITE_LOOKUP_BLOCKED_HOSTS.some((blocked) => host === blocked || host.endsWith(`.${blocked}`));
+}
+
+/**
+ * Find a likely official website for a directory/map business whose URL is
+ * absent. This is deliberately labelled inferred: a search result is not
+ * proof of domain ownership. Returns quickly and never throws.
+ */
+export async function lookupBusinessWebsite(businessName, {
+  area = 'Kampala',
+  fetchImpl = globalThis.fetch,
+  lookup,
+  timeoutMs = 2800,
+  now = new Date(),
+} = {}) {
+  const name = String(businessName || '').trim().slice(0, 160);
+  if (name.length < 3) return { status: 'not_searched', reason: 'business_name_missing' };
+  const distinctive = websiteLookupTokens(name);
+  if (distinctive.length === 0) return { status: 'not_searched', reason: 'no_distinctive_name_tokens' };
+  const query = `"${name}" ${String(area || 'Kampala').trim()} Uganda official website`;
+  const engines = [
+    ['duckduckgo', fetchDuckDuckGoQuery],
+    ['bing', fetchBingQuery],
+  ];
+  let lastError = null;
+  for (const [engine, fetchSearch] of engines) {
+    const result = await fetchSearch(query, {
+      fetchImpl, lookup, timeoutMs, now,
+      sourceName: `${engine} official website lookup`,
+    });
+    if (!result.ok) {
+      lastError = result.error || `${engine} search did not return public results.`;
+      continue;
+    }
+
+    const ranked = (result.candidates || []).map((item) => {
+      let parsed;
+      try { parsed = new URL(item.source_url); } catch { return null; }
+      if (!/^https?:$/.test(parsed.protocol) || isDirectoryOrSocialHost(parsed.hostname)) return null;
+      const haystack = `${item.title || ''} ${item.snippet || ''}`.toLowerCase();
+      const matched = distinctive.filter((token) => haystack.includes(token));
+      const titleMatches = distinctive.filter((token) => String(item.title || '').toLowerCase().includes(token));
+      const ratio = matched.length / distinctive.length;
+      const titleRatio = titleMatches.length / distinctive.length;
+      const locationMatch = haystack.includes(String(area || 'Kampala').trim().toLowerCase());
+      let confidenceScore = Math.round(ratio * 55 + titleRatio * 35 + (locationMatch ? 10 : 0));
+      if (parsed.hostname.split('.').length <= 2) confidenceScore += 2;
+      return {
+        url: parsed.origin,
+        source_url: parsed.href,
+        result_title: String(item.title || '').slice(0, 240),
+        snippet: String(item.snippet || '').slice(0, 500),
+        confidence_score: Math.min(100, confidenceScore),
+        matched_tokens: matched,
+      };
+    }).filter(Boolean).filter((item) => item.confidence_score >= 58 && item.matched_tokens.length > 0)
+      .sort((a, b) => b.confidence_score - a.confidence_score);
+
+    if (ranked.length) {
+      const best = ranked[0];
+      return {
+        status: 'candidate_found',
+        confidence: 'inferred',
+        website_url: best.url,
+        result_url: best.source_url,
+        result_title: best.result_title,
+        snippet: best.snippet,
+        confidence_score: best.confidence_score,
+        matched_tokens: best.matched_tokens,
+        engine,
+        query,
+        checked_at: (now instanceof Date ? now : new Date()).toISOString(),
+        requires_manual_confirmation: true,
+      };
+    }
+    lastError = `No sufficiently relevant official-site candidate was found with ${engine}.`;
+  }
+
+  return {
+    status: 'no_match',
+    confidence: 'unknown',
+    query,
+    checked_at: (now instanceof Date ? now : new Date()).toISOString(),
+    reason: lastError || 'No relevant public search result was found.',
+  };
+}

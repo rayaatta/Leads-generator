@@ -3,7 +3,8 @@ import { throwDbError } from '../database/db-errors.js';
 import { ApiError } from '../utils/http.js';
 import { getLatestIcp, normalizeName, normalizePhone, normalizeDomain } from './leads/lead-service.js';
 import { candidateIdentities, normalizeCandidate } from '../sources/candidate.js';
-import { collectWebSearchCandidates } from '../sources/webSearchAdapter.js';
+import { collectWebSearchCandidates, lookupBusinessWebsite } from '../sources/webSearchAdapter.js';
+import { runHomepageAudit } from './leads/website-audit-service.js';
 import { importDirectoryUrls, discoverYellowUgCandidates } from '../sources/ugandaDirectoryAdapter.js';
 import { collectGoogleMapsCandidates } from '../sources/googleMapsAdapter.js';
 import { collectFindUgCandidates } from '../sources/findUgAdapter.js';
@@ -343,6 +344,7 @@ export async function runAgent(supabase, ownerId, {
   fetchImpl,
   lookup,
   now = new Date(),
+  enableAutoResearch = !isTestRuntime(),
 } = {}) {
   const effectiveSettings = settings || await getAgentSettings(supabase, ownerId);
   const startedAt = (now instanceof Date && !Number.isNaN(now.getTime()) ? now : new Date()).toISOString();
@@ -375,6 +377,11 @@ export async function runAgent(supabase, ownerId, {
   let candidatesFound = 0;
   let duplicatesSkipped = 0;
   const errors = [];
+  let autoResearchUsed = 0;
+  const configuredResearchLimit = effectiveSettings.auto_research_limit === undefined
+    || effectiveSettings.auto_research_limit === null
+    ? 4 : Number(effectiveSettings.auto_research_limit);
+  const autoResearchLimit = Math.max(0, Math.min(4, Number.isFinite(configuredResearchLimit) ? configuredResearchLimit : 4));
 
   try {
     const [leadsRes, signalsRes, icp] = await Promise.all([
@@ -437,10 +444,71 @@ export async function runAgent(supabase, ownerId, {
       for (const rawCandidate of candidates) {
         if (candidatesFound >= maxCandidates) break;
         if (!rawCandidate || typeof rawCandidate !== 'object') continue;
-        const candidate = normalizeCandidate(rawCandidate, { now });
+        let candidate = normalizeCandidate(rawCandidate, { now });
         if (isExcludedBusiness(candidate.business_name || candidate.title, candidate.category, candidate.source_meta).excluded) {
           continue;
         }
+
+        // Small, bounded enrichment pass: look for a likely official site when
+        // Maps/directories omit it, or audit an existing public URL. Results
+        // stay inferred until a human confirms the business/domain match.
+        if (enableAutoResearch && autoResearchUsed < autoResearchLimit) {
+          const candidateName = candidate.business_name || candidate.title;
+          const institution = /\b(hospital|university|ministry|bank|corporation)\b/i.test(`${candidateName} ${candidate.category || ''}`);
+          const hasWebsite = Boolean(candidate.website_url)
+            && !/facebook\.com|instagram\.com|linkedin\.com|tiktok\.com|wa\.me|whatsapp\.com/i.test(candidate.website_url);
+          const hasPhone = Boolean(candidate.phone_normalized || candidate.contact_hints?.phones?.length);
+          const shouldLookup = !hasWebsite && candidateName.length >= 3 && (hasPhone || institution);
+          const shouldAudit = hasWebsite && !candidate.website_audit && (Number(candidate.lead_score) >= 50 || institution);
+          if (shouldLookup || shouldAudit) {
+            autoResearchUsed += 1;
+            const requestFetch = fetchImpl || globalThis.fetch;
+            if (shouldLookup) {
+              const lookupResult = await lookupBusinessWebsite(candidateName, {
+                area: candidate.area || 'Kampala', fetchImpl: requestFetch, lookup, timeoutMs: 1800, now,
+              });
+              const sourceMeta = { ...(rawCandidate.source_meta || {}), website_lookup: lookupResult };
+              if (lookupResult.status === 'candidate_found' && lookupResult.website_url) {
+                let websiteAudit = null;
+                try {
+                  websiteAudit = await runHomepageAudit(lookupResult.website_url, {
+                    fetchImpl: requestFetch, lookup, timeoutMs: 2600,
+                  });
+                } catch { /* keep the likely URL; manual review is still required */ }
+                const lookupEvidence = 'Search found a possible official website; ownership and relevance still need manual confirmation.';
+                candidate = normalizeCandidate({
+                  ...rawCandidate,
+                  website_url: lookupResult.website_url,
+                  website_status: 'exists',
+                  website_lookup: lookupResult,
+                  website_audit: websiteAudit,
+                  source_meta: sourceMeta,
+                  why_matched: [...(Array.isArray(candidate.why_matched) ? candidate.why_matched : []), lookupEvidence,
+                    ...(websiteAudit?.rayaatta_sales_hooks?.signals || [])],
+                }, { now });
+              } else {
+                candidate = normalizeCandidate({
+                  ...rawCandidate,
+                  website_lookup: lookupResult,
+                  source_meta: sourceMeta,
+                }, { now });
+              }
+            } else if (shouldAudit) {
+              try {
+                const websiteAudit = await runHomepageAudit(candidate.website_url, {
+                  fetchImpl: requestFetch, lookup, timeoutMs: 2600,
+                });
+                candidate = normalizeCandidate({
+                  ...rawCandidate,
+                  website_audit: websiteAudit,
+                  why_matched: [...(Array.isArray(candidate.why_matched) ? candidate.why_matched : []),
+                    ...(websiteAudit.rayaatta_sales_hooks?.signals || [])],
+                }, { now });
+              } catch { /* source URL remains available for a manual check */ }
+            }
+          }
+        }
+
         const identities = candidateIdentities(candidate);
         if (identities.some((id) => existingIdentities.has(id))) {
           duplicatesSkipped += 1;
@@ -456,6 +524,8 @@ export async function runAgent(supabase, ownerId, {
           snippet: candidate.snippet || null,
           contact_hints: candidate.contact_hints || { emails: [], phones: [], whatsapp_links: [], urls: [] },
           website_url: candidate.website_url || null,
+          website_lookup: candidate.website_lookup || candidate.source_meta?.website_lookup || null,
+          website_audit: candidate.website_audit || null,
           website_status: candidate.website_gap_status || normalizeWebsiteGapStatus({
             website_url: candidate.website_url,
             website_status: candidate.website_status,

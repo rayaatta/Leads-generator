@@ -5,7 +5,7 @@ import { computeServiceFit, getServicePlaybook, recommendServiceKey } from './se
 // existing website-gap and intent scores: it combines them without claiming
 // that a prospect is ready to buy when no buying signal has been recorded.
 
-export const SALES_INTELLIGENCE_VERSION = '2026-12-v3';
+export const SALES_INTELLIGENCE_VERSION = '2026-12-v4';
 
 const EXPLICIT_INTENT = [
   /\b(?:need|needs|looking for|searching for|want|wants|require|requires|hiring|recommend(?:ation)?)\b[^.!?\n]{0,100}\b(?:website|web developer|web designer|web design|landing page|online shop|e-?commerce|booking system|redesign|web presence)\b/i,
@@ -165,6 +165,8 @@ function computeIcpFit(lead, icp) {
 
 function computeOpportunityGap(lead) {
   const verified = Boolean(lead.verified_at);
+  const institutionName = `${lead.business_name || ''} ${lead.category || ''}`;
+  const isLargeInstitution = /\b(hospital|university|ministry|bank|corporation)\b/i.test(institutionName);
   const assessment = lead.website_assessment && typeof lead.website_assessment === 'object'
     ? lead.website_assessment : {};
   const issueKeys = [
@@ -178,7 +180,12 @@ function computeOpportunityGap(lead) {
   let confidence = 'unknown';
 
   if (lead.website_status === 'no_website') {
-    if (verified) {
+    if (isLargeInstitution) {
+      score = 40;
+      confidence = 'inferred';
+      evidence.push('Large institution name detected; an absent URL is not treated as a starter-site opportunity.');
+      gaps.push('Search for the institution’s official website and review its procurement requirements before outreach.');
+    } else if (verified) {
       score = 95;
       confidence = 'verified';
       evidence.push('No dedicated website was manually verified.');
@@ -229,13 +236,47 @@ function computeOpportunityGap(lead) {
 
   const audit = lead.website_audit && lead.website_audit.requested_url === lead.website_url
     ? lead.website_audit : null;
-  const auditKeys = new Set(['title', 'description', 'viewport', 'heading', 'contact', 'cta', 'image_alt']);
-  const auditWarnings = (audit?.checks || []).filter((item) => auditKeys.has(item.key) && item.status === 'warning');
-  if (auditWarnings.length) {
-    score = Math.min(85, score + Math.min(20, auditWarnings.length * 4));
+  const auditKeys = new Set(['title', 'description', 'viewport', 'heading', 'contact', 'cta', 'image_alt', 'https', 'whatsapp', 'free_domain', 'wordpress_bloat', 'seo_spam']);
+  const seenAuditKeys = new Set();
+  const auditWarnings = (audit?.checks || []).filter((item) => {
+    if (!auditKeys.has(item.key) || item.status !== 'warning' || seenAuditKeys.has(item.key)) return false;
+    seenAuditKeys.add(item.key);
+    return true;
+  });
+  const hookItems = audit?.rayaatta_sales_hooks?.items || [];
+  const hookBonus = Math.min(30, Math.max(0, Math.round((Number(audit?.rayaatta_sales_hooks?.bonus_score) || 0) * 0.35)));
+  if (auditWarnings.length || hookBonus > 0) {
+    const generalAuditBonus = Math.min(12, auditWarnings.length * 2);
+    score = Math.min(95, score + generalAuditBonus + hookBonus);
     if (confidence === 'unknown') confidence = 'source_recorded';
-    evidence.push(`A public homepage HTML audit found: ${auditWarnings.map((item) => item.label.toLowerCase()).join(', ')}. This is a static check, not a visual review.`);
-    gaps.push('Manually review the homepage and test the enquiry journey before making claims in outreach.');
+    const labels = hookItems.map((item) => item.label?.toLowerCase()).filter(Boolean);
+    evidence.push(`Public homepage HTML checks found: ${[...new Set([...auditWarnings.map((item) => item.label.toLowerCase()), ...labels])].join(', ')}. These are source-recorded technical/commercial signals, not a visual or conversion test.`);
+    gaps.push('Manually review each flagged issue and test the enquiry journey before making claims in outreach.');
+  }
+
+  if (lead.website_url && !audit) {
+    const host = (() => { try { return new URL(lead.website_url).hostname.toLowerCase(); } catch { return ''; } })();
+    const freeHosted = ['netlify.app', 'lovable.app', 'vercel.app', 'wixsite.com', 'blogspot.com', 'wordpress.com']
+      .some((suffix) => host === suffix || host.endsWith(`.${suffix}`));
+    const httpOnly = /^http:\/\//i.test(lead.website_url);
+    if (freeHosted || httpOnly) {
+      score = Math.min(90, score + (freeHosted ? 12 : 0) + (httpOnly ? 7 : 0));
+      confidence = 'source_recorded';
+      if (freeHosted) evidence.push('The recorded website uses a hosted/free subdomain.');
+      if (httpOnly) evidence.push('The recorded URL uses HTTP rather than HTTPS.');
+      gaps.push('Run a homepage audit to check the full set of website improvement signals.');
+    }
+  }
+
+  const hasRecordedWebsite = Boolean(text(lead.website_url));
+  const institutionWebsiteStatus = String(lead.website_status || '').toLowerCase();
+  if (isLargeInstitution && !hasRecordedWebsite
+    && ['', 'no_website', 'none', 'not_verified', 'unknown'].includes(institutionWebsiteStatus)) {
+    score = Math.min(40, score);
+    confidence = confidence === 'verified' ? 'inferred' : confidence;
+    if (!gaps.some((gap) => /official website/i.test(gap))) {
+      gaps.push('Confirm the official website and procurement fit before treating this as a starter-site opportunity.');
+    }
   }
 
   return makeDimension('opportunity_gap', 'Website opportunity gap', score, confidence, evidence, gaps);

@@ -25,9 +25,9 @@ test('100-point lead score uses reason codes and grades', () => {
     contact_hints: { phones: ['+256772123456'], emails: ['clinic@example.ug'] },
     has_whatsapp: true,
   }, { now });
-  assert.equal(strong.score, 95);
-  assert.equal(strong.grade, 'A');
-  assert.ok(strong.reason_codes.includes('website_none'));
+  assert.equal(strong.score, 64);
+  assert.equal(strong.grade, 'C');
+  assert.ok(strong.reason_codes.includes('website_absence_unverified'));
   assert.ok(strong.reason_codes.includes('category_high_fit'));
   assert.ok(strong.reason_codes.includes('reviews_strong'));
   assert.ok(strong.reason_codes.includes('contact_mobile_plus'));
@@ -53,7 +53,7 @@ test('100-point lead score uses reason codes and grades', () => {
   }, { now });
   assert.equal(emerging.flags.emerging, true);
   assert.ok(emerging.reason_codes.includes('reviews_emerging'));
-  assert.equal(emerging.score, 25 + 25 + 12 + 10);
+  assert.equal(emerging.score, 8 + 25 + 12 + 10);
 
   assert.equal(classifyCategoryGroup('Dental clinic', ''), 'health');
   assert.equal(classifyCategoryGroup('Guest house', ''), 'hospitality');
@@ -61,6 +61,56 @@ test('100-point lead score uses reason codes and grades', () => {
   assert.equal(normalizeWebsiteGapStatus({ website_url: 'https://example.com' }), 'dead_or_placeholder');
   assert.equal(isExcludedBusiness('KFC Kampala', 'Restaurant').excluded, true);
   assert.equal(isExcludedBusiness('Ministry of Health', 'Clinic').excluded, true);
+});
+
+
+test('specific homepage audit findings increase otherwise-active lead scores', () => {
+  const base = {
+    business_name: 'Kays Dental Clinic', category: 'Dental clinic', website_url: 'https://kays.example.ug',
+    website_status: 'exists', rating: 4.6, review_count: 35, address: 'Kampala',
+    has_hours: true, has_photos: true, contact_hints: { phones: ['+256772123456'] },
+  };
+  const clean = computeLeadScore(base);
+  const audited = computeLeadScore({
+    ...base,
+    website_audit: {
+      rayaatta_sales_hooks: {
+        bonus_score: 70,
+        signals: ['HTTP-only website', 'No WhatsApp route detected', 'Missing mobile viewport'],
+      },
+    },
+  });
+  assert.ok(audited.score > clean.score);
+  assert.ok(audited.reason_codes.includes('website_audit_sales_hooks'));
+});
+
+test('unlisted websites stay capped until absence is verified; large institutions are downranked', () => {
+  const noSite = computeLeadScore({
+    business_name: 'Ntinda Dental Clinic', category: 'Dental clinic', website_status: 'none',
+    contact_hints: { phones: ['+256772123456'] }, rating: 4.8, review_count: 80,
+    has_hours: true, has_photos: true, address: 'Ntinda, Kampala',
+  });
+  assert.ok(noSite.score <= 64);
+  assert.equal(noSite.flags.website_absence_verified, false);
+  assert.equal(noSite.grade, 'C');
+
+  const institution = computeLeadScore({
+    business_name: 'Case Hospital', category: 'Hospital', website_status: 'no_website',
+    contact_hints: { phones: ['+256772123456'] }, rating: 4.8, review_count: 500,
+    has_hours: true, has_photos: true, address: 'Kampala',
+  });
+  assert.equal(institution.score, 40);
+  assert.equal(institution.grade, 'D');
+  assert.equal(institution.flags.institutional_review_required, true);
+
+  const confirmed = computeLeadScore({
+    business_name: 'Ntinda Dental Clinic', category: 'Dental clinic', website_status: 'no_website',
+    website_verified: true, verified_at: '2026-12-20T00:00:00Z',
+    contact_hints: { phones: ['+256772123456'] }, rating: 4.8, review_count: 80,
+    has_hours: true, has_photos: true, address: 'Ntinda, Kampala',
+  });
+  assert.ok(confirmed.score > noSite.score);
+  assert.equal(confirmed.flags.website_absence_verified, true);
 });
 
 test('Google Maps query packs, area grid and rotation cover approved queries', () => {

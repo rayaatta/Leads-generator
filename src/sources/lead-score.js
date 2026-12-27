@@ -160,6 +160,11 @@ export function computeLeadScore(input = {}, { now = new Date() } = {}) {
     website_gap_status: input.website_gap_status,
     social_urls: input.social_urls || input.contact_hints?.social_urls || [],
   });
+  const noWebsiteListed = websiteStatus === 'none' && !String(input.website_url || '').trim();
+  const websiteAbsenceVerified = Boolean(input.website_verified || input.source_meta?.website_verified
+    || (input.verified_at && ['no_website', 'none'].includes(String(input.website_status || '').toLowerCase())));
+  const institutionName = `${input.business_name || ''} ${input.title || ''} ${input.category || ''}`;
+  const isLargeInstitution = /\b(hospital|university|ministry|bank|corporation)\b/i.test(institutionName);
   let websitePoints = 0;
   if (websiteStatus === 'social_only') {
     websitePoints = LEAD_SCORE_WEIGHTS.website_gap.social_only;
@@ -168,8 +173,10 @@ export function computeLeadScore(input = {}, { now = new Date() } = {}) {
     websitePoints = LEAD_SCORE_WEIGHTS.website_gap.dead_or_placeholder;
     add('website_dead_or_placeholder', 'Website is dead, broken or a placeholder', websitePoints);
   } else if (websiteStatus === 'none') {
-    websitePoints = LEAD_SCORE_WEIGHTS.website_gap.none;
-    add('website_none', 'No website found', websitePoints);
+    // A missing URL in a directory is not proof that the business has no site.
+    websitePoints = websiteAbsenceVerified ? LEAD_SCORE_WEIGHTS.website_gap.none : 8;
+    add(websiteAbsenceVerified ? 'website_none' : 'website_absence_unverified',
+      websiteAbsenceVerified ? 'No website absence was verified' : 'No website URL is listed; absence is not verified', websitePoints);
   } else {
     add('website_active', 'Active website present', 0);
   }
@@ -265,8 +272,17 @@ export function computeLeadScore(input = {}, { now = new Date() } = {}) {
     add('completeness_partial', `Partial profile completeness (${completenessCount}/4)`, completenessPoints);
   }
 
-  const raw = websitePoints + categoryPoints + reviewPoints + contactPoints + completenessPoints;
-  const score = Math.max(0, Math.min(100, Math.round(raw)));
+  const auditBonusRaw = Number(input.website_audit?.rayaatta_sales_hooks?.bonus_score) || 0;
+  const auditBonus = Math.min(30, Math.max(0, Math.round(auditBonusRaw * 0.4)));
+  if (auditBonus > 0) {
+    const hooks = input.website_audit?.rayaatta_sales_hooks?.signals || [];
+    add('website_audit_sales_hooks', `Audited sales hooks: ${hooks.slice(0, 3).join(', ') || 'website improvement signals'}`, auditBonus);
+  }
+
+  const raw = websitePoints + categoryPoints + reviewPoints + contactPoints + completenessPoints + auditBonus;
+  let score = Math.max(0, Math.min(100, Math.round(raw)));
+  if (noWebsiteListed && !websiteAbsenceVerified) score = Math.min(score, 64);
+  if (noWebsiteListed && isLargeInstitution) score = Math.min(score, 40);
   const grade = gradeForScore(score);
   const reason_codes = reasons.map((r) => r.code);
 
@@ -277,6 +293,8 @@ export function computeLeadScore(input = {}, { now = new Date() } = {}) {
     reason_codes,
     flags: {
       website_status: websiteStatus,
+      website_absence_verified: websiteAbsenceVerified,
+      institutional_review_required: Boolean(noWebsiteListed && isLargeInstitution),
       category_group: categoryGroup,
       emerging,
       rating,

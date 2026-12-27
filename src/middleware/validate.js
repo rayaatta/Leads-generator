@@ -17,6 +17,8 @@ import { QUALIFICATION_STATUSES } from '../services/leads/qualification-service.
 // Only non-Google metadata may be stored on a lead from discovery.
 export const SOURCE_METADATA_KEYS = [
   'preset_id', 'preset_name', 'query', 'category', 'location', 'source_label', 'captured_at',
+
+  'website_lookup_url', 'website_lookup_status', 'website_lookup_confidence', 'website_lookup_checked_at',
 ];
 import { buildDiscoveryQuery } from '../services/discovery/query-builder.js';
 

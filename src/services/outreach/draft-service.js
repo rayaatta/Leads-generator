@@ -1,8 +1,9 @@
-import { ASSESSMENT_LABELS, PORTFOLIO, SERVICE_LABELS } from '../../config/constants.js';
+import { ASSESSMENT_LABELS, SERVICE_LABELS } from '../../config/constants.js';
 import { isAiConfigured, env } from '../../config/environment.js';
 import { computeScore, recommendedServiceFor } from '../leads/scoring-service.js';
 import { generateWithAi } from './ai-provider.js';
 import { getServicePlaybook } from '../leads/service-playbook.js';
+import { recommendDemo } from './demo-matcher.js';
 
 // Outreach draft generation. All drafts are editable text returned to the
 // browser — NOTHING is ever sent automatically by the backend.
@@ -18,23 +19,7 @@ const DRAFT_KEYS = [
 
 // Pick the most relevant Rayaatta demonstration/concept project by industry.
 export function pickPortfolio(lead) {
-  const text = `${lead.category || ''} ${lead.notes || ''} ${lead.business_name || ''}`.toLowerCase();
-  let best = null;
-  let bestScore = 0;
-  for (const project of PORTFOLIO) {
-    let score = 0;
-    for (const kw of project.industries) {
-      if (text.includes(kw)) score += kw.length;
-    }
-    if (project.name === 'Prenam Pharmacy' && /pharmac|chemist|drug/.test(text)) score += 100;
-    if (project.name === 'Mirembe Health' && /clinic|hospital|health|medical|doctor|dental/.test(text)) score += 100;
-    if (project.name === 'Kampala Carry' && /boutique|supermarket|furniture|hardware|retail|shop|store|salon|restaurant|hotel/.test(text)) score += 40;
-    if (score > bestScore) {
-      bestScore = score;
-      best = project;
-    }
-  }
-  return best;
+  return recommendDemo(lead);
 }
 
 function assessmentLabels(lead) {
@@ -76,7 +61,7 @@ function observationSentence(lead) {
 
 function portfolioLine(portfolio) {
   if (!portfolio) return '';
-  return `You can see an example of our concept work here: ${portfolio.name} (${portfolio.url}) — a demonstration project.`;
+  return `A relevant Rayaatta demonstration concept is ${portfolio.name}: ${portfolio.pitch_angle} See the demo: ${portfolio.url}. This is a demonstration project, not a client case study.`;
 }
 
 function serviceFor(lead, score) {
@@ -150,12 +135,14 @@ export function buildTemplateDraft(lead, icp, scoreInput = null) {
       opener.step1,
       opener.step2,
       opener.step3,
-    ].join(' ')
+      portfolioText,
+    ].filter(Boolean).join(' ')
     : [
       `Hello ${name} team, this is Rayaatta Web Studio in Kampala.`,
       observation,
       `Could a ${service.label.toLowerCase()} be useful for you? Happy to share a couple of ideas.`,
-    ].join(' ');
+      portfolioText,
+    ].filter(Boolean).join(' ');
 
   const emailSubject = `Website ideas for ${name}`;
   const emailProfessional = [
@@ -224,7 +211,7 @@ export function buildTemplateDraft(lead, icp, scoreInput = null) {
     why_good_prospect: whyParts.join(' '),
   };
 
-  return { drafts, portfolio, provider: 'template', fallback_reason: null };
+  return { drafts, portfolio, recommendedDemo: portfolio, provider: 'template', fallback_reason: null };
 }
 
 function serviceWhy(key, lead, score) {
@@ -263,7 +250,7 @@ function buildPrompt(lead, icp, score, portfolio) {
     icp_target_locations: icp?.locations || [],
     icp_target_services: icp?.target_services || [],
     portfolio_example: portfolio
-      ? { name: portfolio.name, url: portfolio.url, note: 'demonstration/concept project' }
+      ? { name: portfolio.name, url: portfolio.url, pitch_angle: portfolio.pitch_angle, note: 'demonstration/concept project' }
       : null,
   };
 
@@ -326,6 +313,7 @@ export async function generateOutreachDraft({ lead, icp }) {
     return {
       drafts,
       portfolio,
+      recommendedDemo: portfolio,
       provider: 'ai',
       model: env.ai.model,
       fallback_reason: null,

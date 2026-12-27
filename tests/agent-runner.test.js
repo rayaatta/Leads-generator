@@ -143,6 +143,55 @@ test('runAgent logs runs, saves signals and dedupes against leads and dismissed 
   assert.equal(runs.length, 2);
 });
 
+
+test('agent enriches a missing-website candidate with a search-derived URL and homepage audit', async () => {
+  const owner = '55555555-5555-4555-8555-555555555555';
+  const settings = { ...defaultAgentSettings(owner), sources: ['web_search'], max_candidates: 5 };
+  const searchHtml = `<html><body>
+    <a class="result__a" href="https://casehospital.ug/">Case Hospital | Specialist healthcare in Kampala</a>
+    <div class="result__snippet">Official Case Hospital website in Kampala, Uganda.</div>
+  </body></html>`;
+  const homepageHtml = `<html><head><title>Case Hospital</title></head><body>
+    <h1>Case Hospital</h1><p>Specialist healthcare in Kampala.</p>
+  </body></html>`;
+  const fetchImpl = async (input) => {
+    const url = new URL(String(input));
+    if (url.hostname === 'html.duckduckgo.com') {
+      return new Response(searchHtml, { status: 200, headers: { 'content-type': 'text/html' } });
+    }
+    if (url.hostname === 'casehospital.ug') {
+      return new Response(homepageHtml, { status: 200, headers: { 'content-type': 'text/html' } });
+    }
+    throw new Error(`Unexpected URL in test: ${url.hostname}`);
+  };
+  const run = await runAgent(store, owner, {
+    settings,
+    sourceHandlers: {
+      web_search: async () => ({ candidates: [{
+        source_type: 'google_places',
+        title: 'Case Hospital',
+        business_name: 'Case Hospital',
+        category: 'Hospital',
+        area: 'Kampala',
+        contact_hints: { phones: ['+256772123456'], emails: [], whatsapp_links: [], urls: [] },
+        website_status: 'no_website',
+      }] }),
+    },
+    fetchImpl,
+    lookup: async () => [{ address: '93.184.216.34', family: 4 }],
+    enableAutoResearch: true,
+  });
+
+  assert.equal(run.candidates_found, 1);
+  const saved = (await store.from('lead_signals').select('*').eq('owner_id', owner)).data[0];
+  assert.equal(saved.website_url, 'https://casehospital.ug');
+  assert.equal(saved.website_lookup.status, 'candidate_found');
+  assert.equal(saved.website_lookup.confidence, 'inferred');
+  assert.ok(saved.website_audit.rayaatta_sales_hooks.items.some((item) => item.key === 'viewport'));
+  assert.equal(saved.website_status, 'active');
+  assert.ok(saved.lead_score > 0);
+});
+
 test('runAgent respects max_candidates and reports source errors as partial', async () => {
   const owner = '33333333-3333-4333-8333-333333333333';
   const settings = { ...defaultAgentSettings(owner), sources: ['web_search', 'rss_intent'], max_candidates: 2 };

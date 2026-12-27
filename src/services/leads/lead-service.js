@@ -5,6 +5,7 @@ import { computeQualification } from './qualification-service.js';
 import { computeIntentScore } from '../signals/intent-service.js';
 import { computeSalesIntelligence, SALES_INTELLIGENCE_VERSION } from './sales-intelligence-service.js';
 import { runHomepageAudit } from './website-audit-service.js';
+import { attachRecommendedDemo } from '../outreach/demo-matcher.js';
 
 // ---------------------------------------------------------------------------
 // Normalisation helpers used for duplicate detection (never auto-merge).
@@ -91,7 +92,7 @@ function leadRowFromInput(value) {
     'source_preset_id', 'source_query', 'source_metadata', 'qualification_status',
     'intent_signal', 'signal_date', 'intent_score', 'not_a_fit_reason',
     'contact_verified_at', 'decision_maker_name', 'decision_maker_title',
-    'decision_maker_source_url', 'decision_maker_verified_at',
+    'decision_maker_source_url', 'decision_maker_verified_at', 'website_audit', 'website_audit_at',
   ];
   for (const f of fields) {
     if (value[f] !== undefined) row[f] = value[f];
@@ -151,6 +152,8 @@ export async function createLead(supabase, ownerId, input) {
     source_preset_id: base.source_preset_id ?? null,
     source_query: base.source_query ?? null,
     source_metadata: base.source_metadata || {},
+    website_audit: base.website_audit || null,
+    website_audit_at: base.website_audit_at || base.website_audit?.checked_at || null,
     qualification_status: base.qualification_status,
     intent_signal: base.intent_signal ?? null,
     signal_date: base.signal_date ?? null,
@@ -206,7 +209,7 @@ export async function createLead(supabase, ownerId, input) {
   }
 
   await logActivity(supabase, ownerId, lead.id, 'lead_created', `Lead created from ${row.source_type}.`);
-  return { lead, duplicate_warnings: duplicates };
+  return { lead: attachRecommendedDemo(lead), duplicate_warnings: duplicates };
 }
 
 export async function getLeadOrThrow(supabase, ownerId, leadId) {
@@ -218,7 +221,7 @@ export async function getLeadOrThrow(supabase, ownerId, leadId) {
     .maybeSingle();
   if (error) throwDbError(error, 'Could not load lead.');
   if (!data) throw new ApiError(404, 'LEAD_NOT_FOUND', 'Lead not found.');
-  return data;
+  return attachRecommendedDemo(data);
 }
 
 export async function updateLead(supabase, ownerId, leadId, value) {
@@ -259,7 +262,7 @@ export async function updateLead(supabase, ownerId, leadId, value) {
   } else {
     await logActivity(supabase, ownerId, leadId, 'lead_updated', 'Lead details updated.');
   }
-  return lead;
+  return attachRecommendedDemo(lead);
 }
 
 export async function archiveLead(supabase, ownerId, leadId) {
@@ -274,7 +277,7 @@ export async function archiveLead(supabase, ownerId, leadId) {
     .single();
   if (error) throwDbError(error, 'Could not archive lead.');
   await logActivity(supabase, ownerId, leadId, 'lead_archived', 'Lead archived (data retained).');
-  return data;
+  return attachRecommendedDemo(data);
 }
 
 export async function restoreLead(supabase, ownerId, leadId) {
@@ -288,7 +291,7 @@ export async function restoreLead(supabase, ownerId, leadId) {
     .single();
   if (error) throwDbError(error, 'Could not restore lead.');
   await logActivity(supabase, ownerId, leadId, 'lead_updated', 'Lead restored from archive.');
-  return data;
+  return attachRecommendedDemo(data);
 }
 
 export async function deleteLead(supabase, ownerId, leadId) {
@@ -382,7 +385,7 @@ export async function listLeads(supabase, ownerId, query = {}) {
 
   const total = count ?? leads.length;
   return {
-    data: leads,
+    data: leads.map(attachRecommendedDemo),
     pagination: {
       page,
       pageSize,
@@ -417,7 +420,7 @@ export async function getLeadDetail(supabase, ownerId, leadId) {
   if (activitiesRes.error) throwDbError(activitiesRes.error, 'Could not load activities.');
   if (tasksRes.error) throwDbError(tasksRes.error, 'Could not load follow-ups.');
   return {
-    lead,
+    lead: attachRecommendedDemo(lead),
     activities: activitiesRes.data || [],
     follow_ups: tasksRes.data || [],
     place_refs: refsRes.data || [],
@@ -446,7 +449,7 @@ export async function recomputeScore(supabase, ownerId, leadId, { log = true } =
     await logActivity(supabase, ownerId, leadId, 'score_recomputed',
       `Opportunity score recalculated: ${score.total}/100 (${score.classification}).`);
   }
-  return { lead: data, score };
+  return { lead: attachRecommendedDemo(data), score };
 }
 
 export async function recomputeQualification(supabase, ownerId, leadId, overrideStatus = null) {
@@ -471,7 +474,7 @@ export async function recomputeQualification(supabase, ownerId, leadId, override
   if (error) throwDbError(error, 'Could not save qualification.');
   await logActivity(supabase, ownerId, leadId, 'lead_updated',
     `Qualification recalculated: ${qualification.score}/100 (${status}).`);
-  return { lead: data, qualification };
+  return { lead: attachRecommendedDemo(data), qualification };
 }
 
 
@@ -493,7 +496,7 @@ export async function runAndSaveWebsiteAudit(supabase, ownerId, leadId, options 
   if (error) throwDbError(error, 'Website audit completed but could not be saved.');
   await logActivity(supabase, ownerId, leadId, 'website_audit',
     `Public homepage audit completed: ${audit.technical_score}/100 technical checks (${audit.http_status} HTTP).`);
-  return { lead: data, audit, intelligence };
+  return { lead: attachRecommendedDemo(data), audit, intelligence };
 }
 
 export async function recomputeSalesIntelligence(supabase, ownerId, leadId) {
@@ -507,7 +510,7 @@ export async function recomputeSalesIntelligence(supabase, ownerId, leadId) {
   if (error) throwDbError(error, 'Could not save sales intelligence.');
   await logActivity(supabase, ownerId, leadId, 'sales_intelligence_recomputed',
     `Sales intelligence recalculated: ${intelligence.overall_score}/100 (${intelligence.priority_tier}).`);
-  return { lead: data, intelligence };
+  return { lead: attachRecommendedDemo(data), intelligence };
 }
 
 export async function suppressLead(supabase, ownerId, leadId, reason = '') {

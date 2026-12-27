@@ -213,21 +213,35 @@ export const DISCOVERY_LOCATIONS = [
 // They must always be described as demonstration/concept projects in outreach.
 export const PORTFOLIO = [
   {
+    id: 'mirembe_health',
     name: 'Mirembe Health',
     url: 'https://rayaatta.github.io/Mirembe-Health-care/',
-    industries: ['pharmacies', 'clinics', 'health', 'hospital', 'medical', 'pharmacy'],
+    industries: ['clinics', 'dental', 'medical', 'doctor', 'hospital', 'health'],
     description: 'a demonstration healthcare website concept',
+    pitch_angle: 'Patients can select a service and request an appointment straight to WhatsApp.',
   },
   {
-    name: 'Kampala Carry',
-    url: 'https://rayaatta.github.io/Kampala-Carry/',
-    industries: ['boutiques', 'supermarkets', 'furniture', 'hardware', 'retail', 'shop', 'store', 'ecommerce'],
-    description: 'a demonstration retail and product catalogue concept',
-  },
-  {
+    id: 'prenam_pharmacy',
     name: 'Prenam Pharmacy',
     url: 'https://rayaatta.github.io/Prenam-pharmacy/',
-    industries: ['pharmacies', 'pharmacy', 'chemist', 'health'],
+    industries: ['pharmacy', 'pharmacies', 'chemist', 'drug shop', 'drugstore'],
     description: 'a demonstration pharmacy website concept',
+    pitch_angle: 'Customers can send prescription or refill requests and delivery locations in a few simple steps.',
+  },
+  {
+    id: 'kampala_carry',
+    name: 'Kampala Carry',
+    url: 'https://rayaatta.github.io/Kampala-Carry/',
+    industries: ['boutique', 'shop', 'bags', 'fashion', 'store', 'retail', 'furniture', 'hardware', 'supermarket', 'ecommerce'],
+    description: 'a demonstration retail and product catalogue concept',
+    pitch_angle: 'A mobile product catalogue with Kampala delivery-zone pricing and pre-filled WhatsApp orders.',
+  },
+  {
+    id: 'uganda_family_tours',
+    name: 'Uganda Family Tours',
+    url: 'https://uganda-tours.musasizis199.workers.dev/',
+    industries: ['tour', 'tours', 'safari', 'travel', 'tour operator', 'lodge'],
+    description: 'a demonstration tour-operator website concept',
+    pitch_angle: 'Mobile-friendly trip cards, saved itineraries and simple trip requests.',
   },
 ];

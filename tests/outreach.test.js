@@ -19,17 +19,21 @@ test('portfolio matching picks the most relevant demonstration project', () => {
   assert.equal(pickPortfolio({ category: 'Pharmacies', business_name: 'Prenam' }).name, 'Prenam Pharmacy');
   assert.equal(pickPortfolio({ category: 'Clinics', business_name: 'Mirembe Clinic' }).name, 'Mirembe Health');
   assert.equal(pickPortfolio({ category: 'Furniture shops', business_name: 'Kampala Carry' }).name, 'Kampala Carry');
+  assert.equal(pickPortfolio({ category: 'Tour operator', business_name: 'Pearl Safari Tours' }).name, 'Uganda Family Tours');
   assert.equal(pickPortfolio({ category: 'Schools', business_name: 'Bright Future' }), null);
 });
 
 test('template draft uses verified facts and labels portfolio as concept work', () => {
   const score = { total: 60, classification: 'medium', recommended_service: 'business_website' };
-  const { drafts, portfolio, provider } = buildTemplateDraft(baseLead, { industries: ['Pharmacies'] }, score);
+  const { drafts, portfolio, provider, recommendedDemo } = buildTemplateDraft(baseLead, { industries: ['Pharmacies'] }, score);
   assert.equal(provider, 'template');
   assert.equal(portfolio.name, 'Prenam Pharmacy');
+  assert.equal(recommendedDemo.name, 'Prenam Pharmacy');
   assert.match(drafts.whatsapp_initial, /does not have a website/i);
   assert.match(drafts.whatsapp_initial, /demonstration project/i);
   assert.match(drafts.email_professional, /^Subject:/);
+  assert.match(drafts.whatsapp_short, /Prenam Pharmacy/);
+  assert.match(drafts.email_professional, /prescription or refill requests/i);
   assert.match(drafts.why_good_prospect, /Verified observations/i);
   for (const key of ['whatsapp_initial', 'whatsapp_short', 'email_professional', 'follow_up', 'suggested_service', 'why_good_prospect']) {
     assert.ok(typeof drafts[key] === 'string' && drafts[key].length > 10, `${key} should be present`);

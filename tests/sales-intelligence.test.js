@@ -33,7 +33,7 @@ test('sales intelligence combines the five dimensions with clear verified eviden
     stage: 'Ready to Contact',
   }, ICP, { now: NOW });
 
-  assert.equal(result.version, '2026-12-v3');
+  assert.equal(result.version, '2026-12-v4');
   assert.ok(result.overall_score >= 80);
   assert.equal(result.priority_tier, 'priority');
   assert.equal(result.dimensions.opportunity_gap.confidence, 'verified');
@@ -85,7 +85,40 @@ test('current homepage audit findings contribute evidence and can suggest a rede
   }, ICP, { now: NOW });
   assert.ok(withAudit.dimensions.opportunity_gap.score > withoutAudit.dimensions.opportunity_gap.score);
   assert.equal(withAudit.suggested_service, 'website_redesign');
-  assert.match(withAudit.dimensions.opportunity_gap.evidence.join(' '), /static check/i);
+  assert.match(withAudit.dimensions.opportunity_gap.evidence.join(' '), /Public homepage HTML checks|not a visual or conversion test/i);
+});
+
+
+test('homepage audit signals differentiate active websites and institution gaps remain capped', () => {
+  const base = { website_url: 'https://demo.example', website_status: 'exists', stage: 'New' };
+  const clean = computeSalesIntelligence(base, ICP, { now: NOW });
+  const weak = computeSalesIntelligence({
+    ...base,
+    website_audit: {
+      requested_url: 'https://demo.example',
+      checks: [
+        { key: 'viewport', label: 'Mobile viewport declaration', status: 'warning' },
+        { key: 'contact', label: 'Contact route', status: 'warning' },
+      ],
+      rayaatta_sales_hooks: {
+        bonus_score: 40,
+        signals: ['HTTP-only website', 'No WhatsApp route detected'],
+        items: [{ key: 'https', label: 'HTTP-only website' }, { key: 'whatsapp', label: 'No WhatsApp route detected' }],
+      },
+    },
+  }, ICP, { now: NOW });
+  assert.ok(weak.dimensions.opportunity_gap.score > clean.dimensions.opportunity_gap.score);
+  assert.match(weak.dimensions.opportunity_gap.evidence.join(' '), /HTTP-only website/i);
+
+  const institution = computeSalesIntelligence({
+    business_name: 'Case Hospital', category: 'Hospital', website_status: 'no_website', stage: 'New',
+  }, ICP, { now: NOW });
+  assert.equal(institution.dimensions.opportunity_gap.score, 40);
+
+  const institutionWithoutStatus = computeSalesIntelligence({
+    business_name: 'Case Hospital', category: 'Hospital', stage: 'New',
+  }, ICP, { now: NOW });
+  assert.ok(institutionWithoutStatus.dimensions.opportunity_gap.score <= 40);
 });
 
 test('service opportunity prioritises a strong website gap even without an active buying-intent post', () => {

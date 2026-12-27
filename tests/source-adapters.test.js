@@ -25,9 +25,9 @@ test('100-point lead score uses reason codes and grades', () => {
     contact_hints: { phones: ['+256772123456'], emails: ['clinic@example.ug'] },
     has_whatsapp: true,
   }, { now });
-  assert.equal(strong.score, 95);
-  assert.equal(strong.grade, 'A');
-  assert.ok(strong.reason_codes.includes('website_none'));
+  assert.equal(strong.score, 64);
+  assert.equal(strong.grade, 'C');
+  assert.ok(strong.reason_codes.includes('website_absence_unverified'));
   assert.ok(strong.reason_codes.includes('category_high_fit'));
   assert.ok(strong.reason_codes.includes('reviews_strong'));
   assert.ok(strong.reason_codes.includes('contact_mobile_plus'));
@@ -56,7 +56,7 @@ test('100-point lead score uses reason codes and grades', () => {
   // This fixture has no hours, address, recent review or photos, so it earns
   // no profile-completeness points. The verified website/category/review/phone
   // evidence totals 72.
-  assert.equal(emerging.score, 25 + 25 + 12 + 10);
+  assert.equal(emerging.score, 8 + 25 + 12 + 10);
 
   assert.equal(classifyCategoryGroup('Dental clinic', ''), 'health');
   assert.equal(classifyCategoryGroup('Guest house', ''), 'hospitality');

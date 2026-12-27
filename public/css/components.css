@@ -991,3 +991,18 @@
 .intent-cell { display: flex; flex-direction: column; gap: 2px; max-width: 230px; }
 .intent-cell .why-matched ul { display: none; }
 .intent-cell .why-matched-label { font-weight: 600; font-size: 0.72rem; }
+
+/* Website enrichment and static audit evidence in the Signals Inbox */
+.signal-research {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+.signal-research ul { padding-left: 18px; }
+.signal-research li { margin: 2px 0; }
+.signal-research a { overflow-wrap: anywhere; }

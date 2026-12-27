@@ -70,6 +70,30 @@ function contactHintsHtml(hints) {
   return `<div class="signal-hints">${rows.map(([ic, label, value]) => `<span class="signal-hint">${icon(ic)} <strong>${label}:</strong> ${value}</span>`).join('')}</div>`;
 }
 
+function websiteResearchHtml(signal) {
+  const lookup = signal.website_lookup && typeof signal.website_lookup === 'object'
+    ? signal.website_lookup : null;
+  const audit = signal.website_audit && typeof signal.website_audit === 'object'
+    ? signal.website_audit : null;
+  const hooks = audit?.rayaatta_sales_hooks;
+  const items = Array.isArray(hooks?.items) ? hooks.items.slice(0, 5) : [];
+  const parts = [];
+
+  if (lookup?.status === 'candidate_found' && lookup.website_url) {
+    parts.push(`<div class="small"><span class="badge badge-warning">Possible website found — verify</span> <a href="${escapeHtml(lookup.website_url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(lookup.website_url)}</a><div class="muted mt-1">Search match (${escapeHtml(lookup.engine || 'public search')}, ${escapeHtml(lookup.confidence_score ?? '—')}/100). This is an inferred match, not confirmed ownership.</div></div>`);
+  } else if (lookup?.status === 'no_match') {
+    parts.push('<div class="small muted">No sufficiently relevant official website was found in the quick search. This does not prove the business has no website.</div>');
+  }
+
+  if (items.length) {
+    const bonus = Number(hooks?.bonus_score) || 0;
+    parts.push(`<div class="small"><strong>Website improvement signals${bonus ? ` · ${bonus} raw points` : ''}</strong><ul class="mt-1 mb-0">${items.map((item) => `<li><strong>${escapeHtml(item.label || item.key || 'Finding')}:</strong> ${escapeHtml(item.observation || item.recommendation || 'Review this item manually.')}</li>`).join('')}</ul><div class="muted mt-1">Static HTML checks only. Confirm each finding on the live site before mentioning it in outreach.</div></div>`);
+  }
+
+  if (!parts.length) return '';
+  return `<div class="signal-research mt-2">${parts.join('<div class="divider my-1"></div>')}</div>`;
+}
+
 function statusBadge(signal) {
   if (signal.status === 'saved') return '<span class="badge badge-success">Added to CRM</span>';
   if (signal.status === 'dismissed') return `<span class="badge badge-outline">${icon('x')} Not a fit${signal.dismiss_reason ? `: ${escapeHtml(notAFitReasonLabel(signal.dismiss_reason))}` : ''}</span>`;
@@ -118,6 +142,7 @@ function signalCardHtml(signal) {
           ${sourceUrl ? `<a class="small" href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener noreferrer">${icon('external')} Source page</a>` : ''}
         </div>
       </div>
+      ${websiteResearchHtml(signal)}
       ${whyMatchedHtml(signal)}
       ${signal.not_a_fit_reason || signal.dismiss_reason ? `<div class="not-fit-reason"><span class="badge badge-outline">${icon('x')} Not a fit: ${escapeHtml(notAFitReasonLabel(signal.not_a_fit_reason || signal.dismiss_reason))}</span></div>` : ''}
       ${isNew ? `

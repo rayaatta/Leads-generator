@@ -172,6 +172,11 @@ export function normalizeCandidate(input = {}, { now = new Date() } = {}) {
     address,
     contact_hints,
     has_whatsapp,
+    website_verified: Boolean(input.website_verified),
+    verified_at: input.verified_at || null,
+    source_meta: input.source_meta || {},
+    website_audit: input.website_audit || null,
+    business_name,
   }, { now });
 
   return {
@@ -209,6 +214,8 @@ export function normalizeCandidate(input = {}, { now = new Date() } = {}) {
     score_reasons: leadScore.reasons,
     lead_score_flags: leadScore.flags,
     source_meta: input.source_meta && typeof input.source_meta === 'object' ? input.source_meta : {},
+    website_lookup: input.website_lookup || input.source_meta?.website_lookup || null,
+    website_audit: input.website_audit && typeof input.website_audit === 'object' ? input.website_audit : null,
   };
 }
 
@@ -252,6 +259,8 @@ export function candidateToSignalRow(candidate, ownerId, extra = {}) {
     dismiss_reason: null,
     intent_score: candidate.intent_score,
     why_matched: candidate.why_matched,
+    website_lookup: candidate.website_lookup || null,
+    website_audit: candidate.website_audit || null,
     ...extra,
   };
 }
