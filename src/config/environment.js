@@ -36,6 +36,15 @@ export const env = {
 
   googlePlacesApiKey: trim(process.env.GOOGLE_PLACES_API_KEY),
 
+  // Free web-search integrations. Exa is opt-in and restricted by the app to
+  // one Lite request per agent run; SearXNG uses public community instances.
+  search: {
+    exaApiKey: trim(process.env.EXA_API_KEY),
+    exaFreeTierEnabled: parseBool(process.env.EXA_FREE_TIER_ENABLED, false),
+    searxngEnabled: parseBool(process.env.SEARXNG_ENABLED, true),
+    searxngInstances: trim(process.env.SEARXNG_INSTANCES),
+  },
+
   ai: {
     provider: trim(process.env.AI_PROVIDER).toLowerCase(),
     apiKey: trim(process.env.AI_API_KEY),
@@ -73,6 +82,15 @@ export function getConfigStatus() {
       message: isGooglePlacesConfigured()
         ? 'Google Places discovery enabled.'
         : 'GOOGLE_PLACES_API_KEY is not set. Business discovery is disabled; manual entry and CSV import still work.',
+    },
+    freeSearch: {
+      configured: env.search.searxngEnabled || (env.search.exaFreeTierEnabled && Boolean(env.search.exaApiKey)),
+      searxng_enabled: env.search.searxngEnabled,
+      exa_free_starter_enabled: env.search.exaFreeTierEnabled && Boolean(env.search.exaApiKey),
+      message: [
+        env.search.searxngEnabled ? 'SearXNG public search fallback is enabled.' : 'SearXNG public search is disabled.',
+        env.search.exaFreeTierEnabled && env.search.exaApiKey ? 'Exa Free Starter is enabled (one Lite query per run).' : 'Exa Free Starter is optional and currently disabled.',
+      ].join(' '),
     },
     aiOutreach: {
       configured: isAiConfigured(),

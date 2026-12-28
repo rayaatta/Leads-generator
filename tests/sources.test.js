@@ -216,7 +216,7 @@ test('web search adapter builds ICP Uganda queries with Google/DuckDuckGo/Bing l
   assert.ok(queries.length > 5);
   const icp = queries.find((q) => q.query.includes('pharmacies') && q.query.includes('Ntinda'));
   assert.ok(icp, 'ICP-tailored query should be generated');
-  for (const key of ['google', 'duckduckgo', 'bing']) {
+  for (const key of ['google', 'duckduckgo', 'bing', 'searxng']) {
     assert.match(icp.launch_links[key], /^https:\/\//);
     assert.ok(icp.launch_links[key].includes(encodeURIComponent('pharmacies')));
   }
@@ -326,7 +326,7 @@ test('directory listing parser extracts title/meta/contacts and flags missing we
   const noSite = parseDirectoryListingHtml(noSiteHtml, 'https://yellow.ug/company/123/acme-clinic');
   assert.equal(noSite.website_url, null);
   assert.equal(noSite.website_status, 'missing');
-  assert.equal(noSite.signal_strength, 'directory_gap');
+  assert.equal(noSite.signal_strength, 'business_prospect');
 });
 
 test('directory importer flags broken websites and rejects private URLs', async () => {
@@ -344,7 +344,7 @@ test('directory importer flags broken websites and rejects private URLs', async 
     lookup: PUBLIC_LOOKUP,
   });
   assert.equal(candidate.website_status, 'broken');
-  assert.equal(candidate.signal_strength, 'directory_gap');
+  assert.equal(candidate.signal_strength, 'business_prospect');
   assert.ok(candidate.source_meta.website_health);
   assert.equal(candidate.source_meta.website_health.status, 'broken');
 
@@ -365,6 +365,6 @@ test('structured directory intake normalizes entries and flags missing website',
   }, { now });
   assert.equal(candidate.source_type, 'uganda_directory');
   assert.equal(candidate.website_status, 'missing');
-  assert.equal(candidate.signal_strength, 'directory_gap');
+  assert.equal(candidate.signal_strength, 'business_prospect');
   assert.ok(candidate.contact_hints.phones.includes('+256772123456'));
 });

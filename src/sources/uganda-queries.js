@@ -265,6 +265,7 @@ export function buildLaunchLinks(query) {
     google: `https://www.google.com/search?q=${encoded}`,
     duckduckgo: `https://duckduckgo.com/?q=${encoded}`,
     bing: `https://www.bing.com/search?q=${encoded}`,
+    searxng: `https://searxng.website/search?q=${encoded}`,
   };
 }
 

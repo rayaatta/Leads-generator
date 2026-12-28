@@ -2,6 +2,7 @@ import { normalizeCandidate } from './candidate.js';
 import { extractContactHints } from './contact-parser.js';
 import { decodeEntities } from './html-parse.js';
 import { safeFetch } from './urlSafety.js';
+import { fetchExaQuery, fetchSearXNGQuery } from './federatedSearchAdapter.js';
 import { buildLaunchLinks, getUgandaSearchQueries, UGANDAN_SEARCH_QUERIES, DEFAULT_LOCATION } from './uganda-queries.js';
 
 export { buildLaunchLinks };
@@ -225,8 +226,12 @@ export async function fetchDuckDuckGoQuery(query, {
       business_name: r.title,
       snippet: r.snippet,
       contact_hints: extractContactHints(`${r.title}\n${r.snippet}`, { baseUrl: r.url }),
-      signal_date: null,
-      source_meta: { query },
+      signal_date: observedPostDate(`${r.title} ${r.snippet}`, now)?.date || null,
+      source_meta: {
+        search_provider: 'duckduckgo',
+        query,
+        publication_date_basis: observedPostDate(`${r.title} ${r.snippet}`, now)?.basis || null,
+      },
     }, { now }));
     return { ok: true, candidates, fallback: null, error: null };
   } catch (err) {
@@ -332,8 +337,13 @@ export async function fetchBingQuery(query, {
       business_name: r.title,
       snippet: r.snippet,
       contact_hints: extractContactHints(`${r.title}\n${r.snippet}`, { baseUrl: r.url }),
-      signal_date: null,
-      source_meta: { query, engine: 'bing' },
+      signal_date: observedPostDate(`${r.title} ${r.snippet}`, now)?.date || null,
+      source_meta: {
+        search_provider: 'bing',
+        query,
+        engine: 'bing',
+        publication_date_basis: observedPostDate(`${r.title} ${r.snippet}`, now)?.basis || null,
+      },
     }, { now }));
     return { ok: true, candidates, fallback: null, error: null };
   } catch (err) {
@@ -470,6 +480,10 @@ export async function collectWebSearchCandidates({
   feeds = [],
   customQueries = [],
   enableDuckDuckGo = true,
+  enableSearXNG = process.env.SEARXNG_ENABLED !== 'false',
+  enableExa = process.env.EXA_FREE_TIER_ENABLED === 'true',
+  exaApiKey = process.env.EXA_API_KEY,
+  searxngInstances = process.env.SEARXNG_INSTANCES,
   maxQueriesToFetch = 3,
   maxCandidates = 20,
   fetchImpl = globalThis.fetch,
@@ -485,27 +499,75 @@ export async function collectWebSearchCandidates({
   const sourcesChecked = [];
 
   if (enableDuckDuckGo) {
-    sourcesChecked.push('web_search');
     const toFetch = queryList.slice(0, Math.max(0, Math.min(10, Number(maxQueriesToFetch) || 0)));
-    for (const q of toFetch) {
-      let result = await fetchDuckDuckGoQuery(q.query, { fetchImpl, lookup, timeoutMs, now, sourceName });
-      // DuckDuckGo frequently bot-blocks the HTML endpoint (HTTP 202/429).
-      // Fall back to Bing's public HTML results before giving up on the query.
-      if (!result.ok) {
-        const bing = await fetchBingQuery(q.query, { fetchImpl, lookup, timeoutMs, now });
-        if (bing.ok) {
-          result = bing;
-        } else {
-          errors.push(result.error || bing.error || 'Public search failed.');
-          fallbackNeeded = true;
-          continue;
-        }
-      }
+    const queryState = new Map(toFetch.map((item) => [item.query, { success: false, errors: [] }]));
+    if (toFetch.length > 0) sourcesChecked.push('web_search');
+
+    // Exa's Starter tier is a no-payment-method free tier. Keep it explicitly
+    // opt-in, and hard-cap it to one Lite request per run to conserve the free
+    // monthly allowance. No pay-as-you-go or paid endpoint is used by Rayaatta.
+    if (enableExa && String(exaApiKey || '').trim() && toFetch.length > 0) {
+      sourcesChecked.push('exa_free_starter');
+      const query = toFetch[0];
+      const result = await fetchExaQuery(query.query, { apiKey: exaApiKey, fetchImpl, lookup, timeoutMs, now });
+      const state = queryState.get(query.query);
       if (result.ok) {
+        state.success = true;
         candidates.push(...result.candidates);
+      } else if (result.error) {
+        state.errors.push(result.error);
       }
     }
-    if (toFetch.length === 0) {
+
+    // SearXNG is a free, open-source metasearch option. Public instances may
+    // disable JSON output or be temporarily unavailable, so the adapter tries
+    // HTML and rotates through a short list of public instances. Only two
+    // queries are sent per run to respect volunteer-operated instances.
+    if (enableSearXNG && toFetch.length > 0) {
+      sourcesChecked.push('searxng');
+      for (const query of toFetch.slice(0, 2)) {
+        const result = await fetchSearXNGQuery(query.query, { instances: searxngInstances || undefined, fetchImpl, lookup, timeoutMs, now });
+        const state = queryState.get(query.query);
+        if (result.ok) {
+          state.success = true;
+          candidates.push(...result.candidates);
+        } else if (result.error) {
+          state.errors.push(result.error);
+        }
+      }
+    }
+
+    // DuckDuckGo remains the no-key baseline; Bing public HTML is its fallback.
+    // A search-provider outage is only reported when every enabled provider
+    // failed for that query, preventing a single flaky instance from making an
+    // otherwise successful discovery run appear partially failed.
+    if (toFetch.length > 0) {
+      for (const query of toFetch) {
+        const state = queryState.get(query.query);
+        let result = await fetchDuckDuckGoQuery(query.query, {
+          fetchImpl, lookup, timeoutMs, now, sourceName,
+        });
+        if (!result.ok) {
+          state.errors.push(result.error || 'DuckDuckGo returned no usable results.');
+          const bing = await fetchBingQuery(query.query, { fetchImpl, lookup, timeoutMs, now });
+          if (bing.ok) {
+            result = bing;
+          } else {
+            state.errors.push(bing.error || 'Bing returned no usable results.');
+          }
+        }
+        if (result.ok) {
+          state.success = true;
+          candidates.push(...result.candidates);
+        }
+      }
+      for (const [query, state] of queryState.entries()) {
+        if (!state.success) {
+          errors.push(`All enabled search providers failed for "${query}": ${state.errors.join(' | ') || 'no results returned'}`);
+          fallbackNeeded = true;
+        }
+      }
+    } else {
       fallbackNeeded = true;
       errors.push(`No public search queries were fetched automatically. Use the one-click launch links (${PUBLIC_FALLBACK_MESSAGE}).`);
     }
@@ -524,13 +586,48 @@ export async function collectWebSearchCandidates({
     }
   }
 
-  // Rank by intent score, keep deterministic order, cap output.
-  const sorted = [...candidates].sort((a, b) => (b.intent_score || 0) - (a.intent_score || 0));
+  // Merge duplicate URLs from different search providers while preserving all
+  // provider names in source_meta. The agent's existing identity deduper then
+  // handles collisions with Maps, directories, CRM leads and signals.
+  const mergedByUrl = new Map();
+  for (const candidate of candidates) {
+    const key = String(candidate.source_url || '').toLowerCase().replace(/\/$/, '');
+    if (!key) continue;
+    const existing = mergedByUrl.get(key);
+    if (!existing) {
+      mergedByUrl.set(key, candidate);
+      continue;
+    }
+    const providers = new Set([
+      existing.source_meta?.search_provider,
+      ...(existing.source_meta?.also_found_by || []),
+      candidate.source_meta?.search_provider,
+      ...(candidate.source_meta?.also_found_by || []),
+    ].filter(Boolean));
+    const preferCandidate = String(candidate.snippet || '').length > String(existing.snippet || '').length;
+    const preferred = preferCandidate ? candidate : existing;
+    mergedByUrl.set(key, {
+      ...preferred,
+      source_meta: {
+        ...(preferred.source_meta || {}),
+        also_found_by: [...providers],
+        search_queries: [...new Set([
+          existing.source_meta?.search_query,
+          ...(existing.source_meta?.search_queries || []),
+          candidate.source_meta?.search_query,
+          ...(candidate.source_meta?.search_queries || []),
+        ].filter(Boolean))],
+      },
+    });
+  }
+
+  const uniqueCandidates = [...mergedByUrl.values()];
+  const sorted = [...uniqueCandidates].sort((a, b) => (b.intent_score || 0) - (a.intent_score || 0));
   return {
-    ok: candidates.length > 0 || errors.length === 0,
+    ok: sorted.length > 0 || errors.length === 0,
     candidates: sorted.slice(0, Math.max(1, Number(maxCandidates) || 20)),
     errors,
-    fallback: fallbackNeeded && candidates.length === 0 ? PUBLIC_FALLBACK_MESSAGE : null,
+    fallback: fallbackNeeded && sorted.length === 0 ? PUBLIC_FALLBACK_MESSAGE : null,
     sources_checked: sourcesChecked,
     queries: queryList,
   };
@@ -582,6 +679,9 @@ export async function lookupBusinessWebsite(businessName, {
     ['bing', fetchBingQuery],
   ];
   let lastError = null;
+  let successfulSearchCount = 0;
+  let totalSearchResults = 0;
+  let lastSuccessfulEngine = null;
   for (const [engine, fetchSearch] of engines) {
     const result = await fetchSearch(query, {
       fetchImpl, lookup, timeoutMs, now,
@@ -592,6 +692,9 @@ export async function lookupBusinessWebsite(businessName, {
       continue;
     }
 
+    successfulSearchCount += 1;
+    totalSearchResults += (result.candidates || []).length;
+    lastSuccessfulEngine = engine;
     const ranked = (result.candidates || []).map((item) => {
       let parsed;
       try { parsed = new URL(item.source_url); } catch { return null; }
@@ -629,17 +732,198 @@ export async function lookupBusinessWebsite(businessName, {
         engine,
         query,
         checked_at: (now instanceof Date ? now : new Date()).toISOString(),
+        search_completed: true,
+        result_count: totalSearchResults,
+        successful_search_count: successfulSearchCount,
         requires_manual_confirmation: true,
       };
     }
     lastError = `No sufficiently relevant official-site candidate was found with ${engine}.`;
   }
 
+  const checkedAt = (now instanceof Date ? now : new Date()).toISOString();
   return {
-    status: 'no_match',
+    status: successfulSearchCount > 0 && totalSearchResults > 0 ? 'no_match' : 'unknown',
     confidence: 'unknown',
     query,
-    checked_at: (now instanceof Date ? now : new Date()).toISOString(),
+    checked_at: checkedAt,
+    search_completed: successfulSearchCount > 0 && totalSearchResults > 0,
+    result_count: totalSearchResults,
+    successful_search_count: successfulSearchCount,
     reason: lastError || 'No relevant public search result was found.',
+  };
+}
+
+const PUBLIC_SOCIAL_HOSTS = [
+  ['facebook', 'facebook.com'], ['instagram', 'instagram.com'], ['tiktok', 'tiktok.com'],
+  ['linkedin', 'linkedin.com'], ['x', 'x.com'],
+];
+
+const BUSINESS_SIGNAL_STOPWORDS = new Set([
+  'the', 'and', 'for', 'of', 'in', 'at', 'on', 'uganda', 'kampala', 'entebbe', 'jinja',
+  'wakiso', 'mbarara', 'clinic', 'dental', 'medical', 'centre', 'center', 'health',
+  'services', 'service', 'company', 'limited', 'ltd', 'group', 'official', 'business',
+]);
+
+function socialPlatform(url) {
+  try {
+    const hostname = new URL(url).hostname.toLowerCase().replace(/^www\./, '');
+    return PUBLIC_SOCIAL_HOSTS.find(([, domain]) => hostname === domain || hostname.endsWith(`.${domain}`))?.[0] || null;
+  } catch { return null; }
+}
+
+function businessMatchTokens(name) {
+  return String(name || '').toLowerCase().replace(/&/g, ' and ')
+    .split(/[^a-z0-9]+/).filter((token) => token.length >= 3 && !BUSINESS_SIGNAL_STOPWORDS.has(token));
+}
+
+function matchingBusinessResult(result, tokens) {
+  const title = String(result?.title || '').toLowerCase();
+  const haystack = `${title} ${result?.snippet || ''}`.toLowerCase();
+  if (!tokens.length) return false;
+  const titleMatches = tokens.filter((token) => title.includes(token));
+  const matches = tokens.filter((token) => haystack.includes(token));
+  // A single remaining distinctive token is often a common word (short brand
+  // names survive the stop-word filter). Require it in the result title rather
+  // than allowing a casual snippet mention to attach the wrong social account.
+  if (tokens.length === 1) return titleMatches.length === 1;
+  const required = tokens.length >= 3 ? 2 : 1;
+  return titleMatches.length >= 1 && matches.length >= required;
+}
+
+function observedPostDate(text, now = new Date()) {
+  const value = String(text || '');
+  const relative = value.match(/\b(\d{1,3})\s*(minutes?|hours?|days?|weeks?|months?)\s+ago\b/i);
+  if (relative) {
+    const amount = Number(relative[1]);
+    const unit = relative[2].toLowerCase();
+    const multipliers = { minute: 1 / 1440, minutes: 1 / 1440, hour: 1 / 24, hours: 1 / 24,
+      day: 1, days: 1, week: 7, weeks: 7, month: 30, months: 30 };
+    const days = Math.max(0, Math.round(amount * (multipliers[unit] || 1)));
+    const date = new Date(now.getTime() - days * 86400000);
+    return { date: date.toISOString(), age_days: days, basis: relative[0] };
+  }
+  if (/\byesterday\b/i.test(value)) {
+    const date = new Date(now.getTime() - 86400000);
+    return { date: date.toISOString(), age_days: 1, basis: 'yesterday' };
+  }
+  if (/\btoday\b/i.test(value)) return { date: now.toISOString(), age_days: 0, basis: 'today' };
+  // Accept an absolute date only when the snippet contains an explicit month
+  // name and year; ordinary numbers (reviews, phone digits) are not dates.
+  const absolute = value.match(/\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+\d{1,2},?\s+20\d{2}\b/i);
+  if (absolute) {
+    const date = new Date(absolute[0]);
+    if (!Number.isNaN(date.getTime()) && date <= now) {
+      return { date: date.toISOString(), age_days: Math.floor((now.getTime() - date.getTime()) / 86400000), basis: absolute[0] };
+    }
+  }
+  return null;
+}
+
+async function searchPublicBusinessResults(query, { fetchImpl, lookup, timeoutMs, now }) {
+  const ddg = await fetchDuckDuckGoQuery(query, { fetchImpl, lookup, timeoutMs, now, sourceName: 'public business research' });
+  if (ddg.ok) return { results: ddg.candidates || [], engine: 'duckduckgo', error: null };
+  const bing = await fetchBingQuery(query, { fetchImpl, lookup, timeoutMs, now, sourceName: 'public business research' });
+  if (bing.ok) return { results: bing.candidates || [], engine: 'bing', error: null };
+  return { results: [], engine: null, error: [ddg.error, bing.error].filter(Boolean).join('; ') || 'Public search did not return results.' };
+}
+
+/**
+ * Look for indexed public social profiles/posts associated with a specific
+ * Maps/directory business. It does not log in to or scrape gated social pages.
+ * A profile alone is not called "active": a source-indexed recent post date
+ * must be visible in the returned result snippet/title.
+ */
+export async function lookupBusinessSocialPresence(businessName, {
+  area = 'Kampala', fetchImpl = globalThis.fetch, lookup, timeoutMs = 2200,
+  now = new Date(),
+} = {}) {
+  const name = String(businessName || '').trim().slice(0, 160);
+  const tokens = businessMatchTokens(name);
+  if (tokens.length === 0) return { status: 'not_searched', profiles: [], recent_activity: false };
+  const query = `"${name}" "${String(area || 'Kampala').trim()}" (site:facebook.com OR site:instagram.com OR site:tiktok.com OR site:linkedin.com)`;
+  const search = await searchPublicBusinessResults(query, { fetchImpl, lookup, timeoutMs, now });
+  if (!search.results.length) {
+    return { status: 'unknown', profiles: [], recent_activity: false, query, error: search.error };
+  }
+  const profiles = [];
+  for (const result of search.results) {
+    const platform = socialPlatform(result.source_url);
+    if (!platform || !matchingBusinessResult(result, tokens)) continue;
+    const postDate = observedPostDate(`${result.title || ''} ${result.snippet || ''}`, now);
+    profiles.push({
+      platform,
+      url: result.source_url,
+      title: String(result.title || '').slice(0, 240),
+      snippet: String(result.snippet || '').slice(0, 360),
+      activity_date: postDate?.date || null,
+      activity_age_days: postDate?.age_days ?? null,
+      activity_date_basis: postDate?.basis || null,
+      recent_activity: Boolean(postDate && postDate.age_days <= 90),
+      identity_match: 'name_tokens_in_search_result',
+      confidence: 'inferred',
+    });
+    if (profiles.length >= 4) break;
+  }
+  return {
+    status: profiles.length ? 'profiles_found' : 'not_found',
+    profiles,
+    recent_activity: profiles.some((profile) => profile.recent_activity),
+    query,
+    engine: search.engine,
+    checked_at: (now instanceof Date ? now : new Date()).toISOString(),
+    requires_manual_confirmation: profiles.length > 0,
+    error: search.error || null,
+  };
+}
+
+/**
+ * Search for a public, business-specific request for web work. The returned
+ * results are only evidence candidates: the qualification service still checks
+ * the actual result text and requires a name match before awarding intent.
+ */
+export async function searchBusinessBuyingSignals(businessName, {
+  area = 'Kampala', fetchImpl = globalThis.fetch, lookup, timeoutMs = 2200,
+  now = new Date(),
+} = {}) {
+  const name = String(businessName || '').trim().slice(0, 160);
+  const tokens = businessMatchTokens(name);
+  if (tokens.length === 0) return { status: 'not_searched', signals: [], unverified_matches: [] };
+  const query = `"${name}" "${String(area || 'Kampala').trim()}" ("looking for a web developer" OR "need a website" OR "website redesign" OR "website designer" OR "website quotation")`;
+  const search = await searchPublicBusinessResults(query, { fetchImpl, lookup, timeoutMs, now });
+  const signals = [];
+  const unverifiedMatches = [];
+  for (const result of search.results) {
+    if (!matchingBusinessResult(result, tokens)) continue;
+    const text = `${result.title || ''} ${result.snippet || ''}`;
+    if (!/\b(?:looking for|seeking|need|needs|want|hiring|recommend|quotation|quote|redesign)\b[^.!?\n]{0,100}\b(?:website|web developer|web designer|web design|online shop|booking system)\b/i.test(text)) continue;
+    const postDate = observedPostDate(text, now);
+    const evidence = {
+      title: String(result.title || '').slice(0, 240),
+      snippet: String(result.snippet || '').slice(0, 360),
+      url: result.source_url,
+      observed_at: postDate?.date || null,
+      date_basis: postDate?.basis || null,
+      engine: search.engine,
+      identity_match: 'name_tokens_in_search_result',
+      confidence: 'inferred',
+    };
+    // Undated/stale search snippets may be worth human review, but cannot be
+    // promoted as current buying intent or described as a near-confirmed lead.
+    if (!postDate || postDate.age_days > 90) {
+      unverifiedMatches.push({ ...evidence, reason: !postDate ? 'publication_date_not_found' : 'older_than_90_days' });
+      continue;
+    }
+    signals.push(evidence);
+    if (signals.length >= 3) break;
+  }
+  return {
+    status: signals.length ? 'signals_found' : unverifiedMatches.length ? 'unverified_matches' : (search.results.length ? 'no_matching_signal' : 'unknown'),
+    signals,
+    unverified_matches: unverifiedMatches.slice(0, 3),
+    query,
+    engine: search.engine,
+    checked_at: (now instanceof Date ? now : new Date(now)).toISOString(),
+    error: search.error || null,
   };
 }

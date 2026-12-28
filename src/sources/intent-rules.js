@@ -198,7 +198,9 @@ export function computeIntentScore(input = {}) {
     || websiteStatus === 'none'
     || websiteStatus === 'social_only'
     || websiteStatus === 'dead_or_placeholder'
-    || ((sourceType === 'uganda_directory' || sourceType === 'find_ug' || sourceType === 'nhfr_facilities' || sourceType === 'licensing_lists' || sourceType === 'professional_registers' || sourceType === 'jiji_ug') && !contact.website);
+    || (!['missing', 'broken', 'exists', 'active'].includes(websiteStatus)
+      && (sourceType === 'uganda_directory' || sourceType === 'find_ug' || sourceType === 'nhfr_facilities' || sourceType === 'licensing_lists' || sourceType === 'professional_registers' || sourceType === 'jiji_ug')
+      && !contact.website);
   const isDirectoryGap = (sourceType === 'uganda_directory' || sourceType === 'google_places' || sourceType === 'find_ug' || sourceType === 'nhfr_facilities' || sourceType === 'licensing_lists' || sourceType === 'professional_registers' || sourceType === 'jiji_ug')
     && websiteMissingOrBroken;
 

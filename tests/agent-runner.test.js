@@ -101,6 +101,7 @@ test('runAgent logs runs, saves signals and dedupes against leads and dismissed 
       source_type: 'web_search',
       title: 'New Salon Ntinda',
       snippet: 'Looking for a web developer in Kampala. Call 0701234567.',
+      signal_date: new Date(Date.now() - 60000).toISOString(),
       source_url: 'https://newsalon.example/post',
       contact_hints: { phones: ['+256701234567'] },
     },
@@ -199,6 +200,7 @@ test('runAgent respects max_candidates and reports source errors as partial', as
     source_type: 'web_search',
     title: `Candidate ${i}`,
     snippet: `Need a website in Kampala ${i}`,
+    signal_date: new Date(Date.now() - 60000).toISOString(),
     source_url: `https://candidates.example/${i}`,
   });
 

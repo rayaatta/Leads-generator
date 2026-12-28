@@ -158,11 +158,23 @@ Copy `.env.example` to `.env` only if you want optional integrations. Never comm
 | `APP_URL` | No | Public app URL |
 | `DATA_FILE` | No | Path to JSON data file (default `data/db.json`) |
 | `COOKIE_SECURE` | No | `true` over HTTPS (defaults to `true` in production) |
-| `GOOGLE_PLACES_API_KEY` | No | Enables Business Discovery. When empty, discovery is disabled with a clear setup message; manual entry and CSV import keep working. |
+| `GOOGLE_PLACES_API_KEY` | No | Enables Google Places / Maps business discovery. Google Places may incur Google Cloud charges depending on your account and usage; it is not required for free web-search discovery. |
+| `SEARXNG_ENABLED` | No | Enables free SearXNG public-instance search (default `true`; no API key). Public instances can be unavailable or rate-limited. |
+| `SEARXNG_INSTANCES` | No | Comma-separated HTTPS SearXNG instance URLs. Defaults to two community instances; you can replace them with an instance you trust. |
+| `EXA_FREE_TIER_ENABLED` | No | Explicitly enables Exa's Free Starter search integration (default `false`). Rayaatta uses at most one Lite query per agent run. |
+| `EXA_API_KEY` | No | Exa Free Starter key. Keep the Exa account on its Free Starter plan; the app does not select or activate paid plans. |
 | `AI_PROVIDER` | No | `openai`, `anthropic` or `openai-compatible` |
 | `AI_API_KEY` | No | Provider API key (backend only) |
 | `AI_MODEL` | No | Model name, e.g. `gpt-4o-mini` |
 | `AI_BASE_URL` | No | Optional HTTPS base URL for `openai-compatible` providers |
+
+### Free multi-provider web search
+
+The `web_search` source combines the existing DuckDuckGo and Bing public-result fallbacks with SearXNG. SearXNG is open-source; Rayaatta uses a small number of requests to community-operated public instances and retries normal HTML when an instance has disabled JSON output. Public instances are best-effort, can rate-limit or disappear, and are not guaranteed by Rayaatta. You can set `SEARXNG_INSTANCES` to an HTTPS instance you trust or turn it off with `SEARXNG_ENABLED=false`. See the [SearXNG Search API documentation](https://docs.searxng.org/dev/search_api.html) and the [public instance directory](https://searx.space/).
+
+Exa is an optional additional provider, not required for the app to work. Exa currently advertises a Free Starter tier with monthly credits and no payment method requirement. Rayaatta only calls it when both `EXA_FREE_TIER_ENABLED=true` and `EXA_API_KEY` are set, and it sends at most one `lite` request per agent run. Keep the Exa account on its Free Starter tier; do not add a payment method or upgrade if you want to keep search at zero cost. See [Exa's current free-tier terms](https://exa.ai/pricing/) and [Search API documentation](https://exa.ai/docs/search/quickstart).
+
+No Brave API, SerpApi, Parallel paid API, Mojeek scraping, headless browser, or paid SERP service is included. Google Search and X-ray remain available as manual launch links, while Google Maps / Places is a separate optional Google Cloud integration that may be billable.
 
 ### Google Places setup (optional)
 
@@ -362,3 +374,8 @@ Tests use Node's built-in test runner. They include:
 - Use HTTPS in production and set `COOKIE_SECURE=true` (also default when `NODE_ENV=production`).
 - If deploying behind a reverse proxy, configure trust proxy appropriately for rate limiting.
 - Respect Uganda's Data Protection and Privacy Act and Google Maps Platform terms when collecting and using business information.
+
+
+## Evidence-first prospect qualification
+
+Maps, directories and public registers are discovery inputs only. The agent researches candidates before they can enter the Signals Inbox; ordinary business listings are filtered out. See [`docs/PROSPECT_QUALIFICATION.md`](docs/PROSPECT_QUALIFICATION.md) for the qualification gates, evidence standards, run counters and audit limitations.

@@ -273,9 +273,6 @@ export async function importDirectoryUrl(url, {
       const health = await checkWebsiteHealth(candidate.website_url, { fetchImpl, lookup, timeoutMs: Math.min(timeoutMs, 6000) });
       candidate.website_status = health.status;
       if (health.status === 'broken') {
-        candidate.signal_strength = 'directory_gap';
-        candidate.intent_score = Math.max(candidate.intent_score, 45);
-        candidate.why_matched = [...new Set([...(candidate.why_matched || []), `Directory website link is broken (${health.error || 'unreachable'})`])];
         candidate.source_meta = { ...candidate.source_meta, website_health: health };
       }
     }

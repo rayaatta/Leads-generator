@@ -6,3 +6,4 @@ export * from './urlSafety.js';
 export * from './webSearchAdapter.js';
 export * from './ugandaDirectoryAdapter.js';
 export * from './quickCapture.js';
+export * from './federatedSearchAdapter.js';

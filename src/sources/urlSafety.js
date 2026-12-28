@@ -251,6 +251,7 @@ export async function safeFetch(rawUrl, {
   maxBytes = 512 * 1024,
   maxRedirects = 3,
   method = 'GET',
+  body = undefined,
   accept = 'text/html,application/xhtml+xml,application/xml;q=0.9,text/plain;q=0.8,*/*;q=0.1',
   headers = {},
   allowGated = false,
@@ -269,7 +270,7 @@ export async function safeFetch(rawUrl, {
     const timer = setTimeout(() => controller.abort(), Math.max(100, timeoutMs));
     let response;
     try {
-      response = await fetchImpl(currentUrl, {
+      const requestOptions = {
         method,
         redirect: 'manual',
         signal: controller.signal,
@@ -279,7 +280,9 @@ export async function safeFetch(rawUrl, {
           'Accept-Language': 'en',
           ...headers,
         },
-      });
+      };
+      if (body !== undefined && method !== 'GET' && method !== 'HEAD') requestOptions.body = body;
+      response = await fetchImpl(currentUrl, requestOptions);
     } catch (err) {
       clearTimeout(timer);
       if (err?.name === 'AbortError') {

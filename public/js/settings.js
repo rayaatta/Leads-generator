@@ -195,6 +195,7 @@ function renderConfigStatus(config) {
   const rows = [
     ['Local JSON data storage', config.storage],
     ['Google Places (business discovery)', config.googlePlaces],
+    ['Free web search providers', config.freeSearch],
     ['AI outreach provider', config.aiOutreach],
   ];
   document.getElementById('config-status').innerHTML = rows.map(([name, item]) => `

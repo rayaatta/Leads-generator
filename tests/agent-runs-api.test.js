@@ -111,6 +111,7 @@ test('POST /api/agent-runs/run-now logs a run, saves signals and dedupes leads/d
             source_url: 'https://example.com/result/new-clinic',
             title: 'Ntinda New Clinic',
             snippet: 'Need a website for our clinic in Ntinda, Kampala. Call +256700000003',
+            signal_date: new Date(Date.now() - 60000).toISOString(),
             contact_hints: { phones: ['+256700000003'], emails: [], whatsapp_links: [] },
             signal_strength: 'high_intent',
           },
@@ -153,6 +154,7 @@ test('POST /api/agent-runs/run-now logs a run, saves signals and dedupes leads/d
             source_url: 'https://example.com/feed/job-1',
             title: 'Entebbe Tour Company',
             snippet: 'Looking for a web developer in Entebbe, Uganda',
+            signal_date: new Date(Date.now() - 60000).toISOString(),
             contact_hints: { phones: ['+256700000004'], emails: [], whatsapp_links: [] },
           },
         ],
@@ -190,8 +192,20 @@ test('run-now records partial status when a source errors and respects max_candi
     async web_search() {
       return {
         candidates: [
-          { title: 'First Unique Biz', source_url: 'https://example.com/a', source_type: 'web_search' },
-          { title: 'Second Unique Biz', source_url: 'https://example.com/b', source_type: 'web_search' },
+          {
+            title: 'First Unique Biz',
+            source_url: 'https://example.com/a',
+            source_type: 'web_search',
+            snippet: 'Need a website',
+            signal_date: new Date(Date.now() - 60000).toISOString(),
+          },
+          {
+            title: 'Second Unique Biz',
+            source_url: 'https://example.com/b',
+            source_type: 'web_search',
+            snippet: 'Need a website',
+            signal_date: new Date(Date.now() - 60000).toISOString(),
+          },
         ],
       };
     },

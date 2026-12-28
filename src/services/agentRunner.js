@@ -3,7 +3,7 @@ import { throwDbError } from '../database/db-errors.js';
 import { ApiError } from '../utils/http.js';
 import { getLatestIcp, normalizeName, normalizePhone, normalizeDomain } from './leads/lead-service.js';
 import { candidateIdentities, normalizeCandidate } from '../sources/candidate.js';
-import { collectWebSearchCandidates, lookupBusinessWebsite } from '../sources/webSearchAdapter.js';
+import { collectWebSearchCandidates, lookupBusinessWebsite, lookupBusinessSocialPresence, searchBusinessBuyingSignals } from '../sources/webSearchAdapter.js';
 import { runHomepageAudit } from './leads/website-audit-service.js';
 import { importDirectoryUrls, discoverYellowUgCandidates } from '../sources/ugandaDirectoryAdapter.js';
 import { collectGoogleMapsCandidates } from '../sources/googleMapsAdapter.js';
@@ -13,6 +13,7 @@ import { collectLicensingCandidates } from '../sources/licensingAdapter.js';
 import { collectProfessionalRegisterCandidates } from '../sources/professionalRegistersAdapter.js';
 import { collectJijiAndNewsCandidates } from '../sources/jijiAdapter.js';
 import { isExcludedBusiness, normalizeWebsiteGapStatus } from '../sources/lead-score.js';
+import { qualifyProspect } from './leads/prospect-qualification-service.js';
 
 // ---------------------------------------------------------------------------
 // Daily Agent Run engine (in-process scheduler, no cron/Redis/paid APIs).
@@ -34,7 +35,7 @@ export function defaultAgentSettings(ownerId = null) {
 
 const SETTINGS_FIELDS = [
   'enabled', 'run_time', 'timezone', 'max_candidates', 'sources',
-  'rss_feeds', 'custom_queries', 'directory_urls', 'max_queries_per_run',
+  'rss_feeds', 'custom_queries', 'directory_urls', 'max_queries_per_run', 'auto_research_limit',
 ];
 
 function pickSettingsFields(value) {
@@ -172,6 +173,8 @@ function buildDefaultSourceHandlers({ icp, settings, fetchImpl, lookup, now, rot
         feeds: [],
         customQueries,
         enableDuckDuckGo: true,
+        enableSearXNG: process.env.SEARXNG_ENABLED !== 'false',
+        enableExa: process.env.EXA_FREE_TIER_ENABLED === 'true',
         maxQueriesToFetch: maxQueries,
         maxCandidates: Number(settings?.max_candidates) || 20,
         fetchImpl,
@@ -329,6 +332,183 @@ function buildDefaultSourceHandlers({ icp, settings, fetchImpl, lookup, now, rot
 }
 
 // ---------------------------------------------------------------------------
+// Evidence-first prospect investigation
+// ---------------------------------------------------------------------------
+
+const SOCIAL_OR_MESSAGING_URL_RE = /facebook\.com|instagram\.com|linkedin\.com|tiktok\.com|twitter\.com|x\.com|wa\.me|whatsapp\.com/i;
+
+function candidateHasDedicatedWebsite(candidate) {
+  return Boolean(candidate?.website_url) && !SOCIAL_OR_MESSAGING_URL_RE.test(String(candidate.website_url));
+}
+
+function candidateSearchArea(candidate) {
+  return String(candidate?.area || candidate?.address || 'Kampala').slice(0, 120);
+}
+
+function candidateHasDatedDirectBuyingIntent(candidate, now = new Date()) {
+  const sourceType = String(candidate?.source_type || '').toLowerCase();
+  if (['google_places', 'uganda_directory', 'find_ug', 'nhfr_facilities', 'licensing_lists', 'professional_registers', 'jiji_ug', 'csv', 'manual_directory'].includes(sourceType)) return false;
+  const text = `${candidate?.title || ''} ${candidate?.snippet || ''} ${candidate?.raw_text || ''}`;
+  const asksForWebWork = /\b(?:looking for|seeking|need|needs|want|wants|hiring|recommend|quotation|quote|redesign)\b[^.!?\n]{0,120}\b(?:website|web developer|web designer|web design|online shop|booking system|landing page)\b/i.test(text);
+  if (!asksForWebWork) return false;
+  if (['quick_capture', 'manual'].includes(sourceType)) return true;
+  const observed = candidate?.signal_date || candidate?.observed_at;
+  if (!observed) return false;
+  const date = new Date(observed);
+  const current = now instanceof Date ? now : new Date(now || Date.now());
+  return !Number.isNaN(date.getTime()) && date <= current && current.getTime() - date.getTime() <= 90 * 86400000;
+}
+
+/**
+ * Investigate a raw Maps/directory result before it can enter the Signals Inbox.
+ * Existing websites are audited; missing websites receive a bounded official-
+ * site lookup plus public social/buying-signal search. Search failure is not
+ * treated as proof that a website or social profile does not exist.
+ */
+export async function investigateProspectCandidate(rawCandidate, {
+  fetchImpl,
+  lookup,
+  now = new Date(),
+  enableAutoResearch = true,
+  researchBudget = { websiteLookups: 12, socialSearches: 12, buyingSearches: 12, homepageAudits: 12 },
+  researchServices = {},
+} = {}) {
+  const websiteLookup = researchServices.lookupBusinessWebsite || lookupBusinessWebsite;
+  const socialLookup = researchServices.lookupBusinessSocialPresence || lookupBusinessSocialPresence;
+  const buyingSignalSearch = researchServices.searchBusinessBuyingSignals || searchBusinessBuyingSignals;
+  const homepageAudit = researchServices.runHomepageAudit || runHomepageAudit;
+  const candidate = { ...rawCandidate };
+  // Some upstream adapters or a prior partial run may already have attached
+  // public research in source_meta. Reuse it before deciding which lookups to
+  // spend the per-run research budget on.
+  candidate.website_lookup ||= candidate.source_meta?.website_lookup || null;
+  candidate.social_research ||= candidate.source_meta?.social_research || null;
+  candidate.buying_signal_research ||= candidate.source_meta?.buying_signal_research || null;
+  if (!candidate.website_url && candidate.website_lookup?.status === 'candidate_found'
+      && candidate.website_lookup.website_url) {
+    candidate.website_url = candidate.website_lookup.website_url;
+    candidate.website_status = 'exists';
+    candidate.website_gap_status = 'active';
+  }
+  const requestFetch = fetchImpl || globalThis.fetch;
+  const area = candidateSearchArea(candidate);
+  const directoryCandidate = ['google_places', 'uganda_directory', 'find_ug', 'nhfr_facilities', 'licensing_lists', 'professional_registers', 'jiji_ug', 'csv', 'manual_directory'].includes(candidate.source_type);
+  const hasSourceText = `${candidate.title || ''} ${candidate.snippet || ''}`;
+  const sourceAlreadySignalsNeed = !directoryCandidate && /\b(?:looking for|seeking|need|needs|want|hiring|recommend)\b[^.!?\n]{0,100}\b(?:web developer|website designer|website|web design|online shop|booking system)\b/i.test(hasSourceText);
+  const shouldSearchBuying = enableAutoResearch && directoryCandidate && !sourceAlreadySignalsNeed
+    && !candidate.buying_signal_research && researchBudget.buyingSearches > 0;
+  // A dated, direct request from a non-directory public source is already the
+  // strongest buying evidence. Do not spend the limited website/social lookup
+  // budget on that candidate; reserve it for directory discoveries.
+  const directIntentCandidate = candidateHasDatedDirectBuyingIntent(candidate, now);
+  let researched = false;
+  let websiteAuditAttempted = false;
+
+  // Reserve the small per-run budgets before starting asynchronous tasks. For
+  // a Maps listing with no website, official-site, social and buying-signal
+  // lookups run concurrently; otherwise these sequential 2–6 second searches
+  // would stretch a single agent request beyond common host time limits.
+  const tasks = [];
+  const noDedicatedWebsite = !candidateHasDedicatedWebsite(candidate);
+  if (enableAutoResearch && noDedicatedWebsite && !directIntentCandidate && !candidate.website_lookup && researchBudget.websiteLookups > 0) {
+    researchBudget.websiteLookups -= 1;
+    tasks.push(['website_lookup', websiteLookup(candidate.business_name || candidate.title, {
+      area, fetchImpl: requestFetch, lookup, timeoutMs: 2200, now,
+    })]);
+  } else if (enableAutoResearch && noDedicatedWebsite && !directIntentCandidate && !candidate.website_lookup) {
+    candidate.website_lookup = { status: 'not_searched', reason: 'research_budget_exhausted' };
+  }
+  if (enableAutoResearch && noDedicatedWebsite && !directIntentCandidate && !candidate.social_research && researchBudget.socialSearches > 0) {
+    researchBudget.socialSearches -= 1;
+    tasks.push(['social_research', socialLookup(candidate.business_name || candidate.title, {
+      area, fetchImpl: requestFetch, lookup, timeoutMs: 2200, now,
+    })]);
+  } else if (enableAutoResearch && noDedicatedWebsite && !directIntentCandidate && !candidate.social_research) {
+    candidate.social_research = { status: 'not_searched', profiles: [], recent_activity: false, reason: 'research_budget_exhausted' };
+  }
+  if (shouldSearchBuying) {
+    researchBudget.buyingSearches -= 1;
+    tasks.push(['buying_signal_research', buyingSignalSearch(candidate.business_name || candidate.title, {
+      area, fetchImpl: requestFetch, lookup, timeoutMs: 2200, now,
+    })]);
+  }
+  if (enableAutoResearch && !noDedicatedWebsite && !candidate.website_audit && researchBudget.homepageAudits > 0) {
+    researchBudget.homepageAudits -= 1;
+    websiteAuditAttempted = true;
+    tasks.push(['website_audit', homepageAudit(candidate.website_url, {
+      fetchImpl: requestFetch, lookup, timeoutMs: 3200,
+    })]);
+  } else if (enableAutoResearch && !noDedicatedWebsite && !candidate.website_audit) {
+    candidate.website_audit_result = { status: 'skipped_research_budget', reason: 'Homepage-audit budget was exhausted for this run.' };
+  }
+
+  const settled = await Promise.all(tasks.map(async ([key, promise]) => {
+    try { return { key, value: await promise }; }
+    catch (error) { return { key, error }; }
+  }));
+  for (const result of settled) {
+    if (result.error) {
+      const reason = result.error?.message || 'Public research failed.';
+      if (result.key === 'website_audit') {
+        candidate.website_audit_result = { status: 'not_inspected', reason, checked_at: new Date().toISOString() };
+      } else if (result.key === 'website_lookup') {
+        candidate.website_lookup = { status: 'unknown', reason };
+      } else if (result.key === 'social_research') {
+        candidate.social_research = { status: 'unknown', profiles: [], recent_activity: false, error: reason };
+      } else if (result.key === 'buying_signal_research') {
+        candidate.buying_signal_research = { status: 'unknown', signals: [], unverified_matches: [], error: reason };
+      }
+      continue;
+    }
+    candidate[result.key] = result.value;
+    researched = true;
+    if (result.key === 'website_audit') websiteAuditAttempted = true;
+  }
+
+  if (!candidate.website_lookup && candidate.source_meta?.website_lookup) {
+    candidate.website_lookup = candidate.source_meta.website_lookup;
+  }
+  if (candidate.website_lookup?.status === 'candidate_found' && candidate.website_lookup.website_url
+      && !candidateHasDedicatedWebsite(candidate)) {
+    candidate.website_url = candidate.website_lookup.website_url;
+    candidate.website_status = 'exists';
+    candidate.website_gap_status = 'active';
+    if (enableAutoResearch && !candidate.website_audit && researchBudget.homepageAudits > 0) {
+      researchBudget.homepageAudits -= 1;
+      websiteAuditAttempted = true;
+      try {
+        candidate.website_audit = await homepageAudit(candidate.website_url, {
+          fetchImpl: requestFetch, lookup, timeoutMs: 3200,
+        });
+        researched = true;
+      } catch (error) {
+        candidate.website_audit_result = {
+          status: 'not_inspected',
+          reason: error?.message || 'Search-derived homepage could not be inspected.',
+          checked_at: new Date().toISOString(),
+        };
+      }
+    } else if (enableAutoResearch && !candidate.website_audit) {
+      candidate.website_audit_result = { status: 'skipped_research_budget', reason: 'Homepage-audit budget was exhausted for this run.' };
+    }
+  }
+
+  // Preserve pre-existing buying research for non-directory / directly captured
+  // intent records; Maps/directory facts themselves are never interpreted as a
+  // buyer request.
+  if (!candidate.buying_signal_research && !shouldSearchBuying) {
+    candidate.buying_signal_research = candidate.source_meta?.buying_signal_research || null;
+  }
+
+  const prospectQualification = qualifyProspect(candidate, { now: now instanceof Date ? now : new Date(now || Date.now()) });
+  return {
+    candidate,
+    prospectQualification,
+    researched: researched || websiteAuditAttempted || Boolean(candidate.website_audit),
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Run engine
 // ---------------------------------------------------------------------------
 
@@ -345,6 +525,7 @@ export async function runAgent(supabase, ownerId, {
   lookup,
   now = new Date(),
   enableAutoResearch = !isTestRuntime(),
+  researchServices = {},
 } = {}) {
   const effectiveSettings = settings || await getAgentSettings(supabase, ownerId);
   const startedAt = (now instanceof Date && !Number.isNaN(now.getTime()) ? now : new Date()).toISOString();
@@ -356,6 +537,11 @@ export async function runAgent(supabase, ownerId, {
       trigger: trigger === 'scheduled' ? 'scheduled' : 'manual',
       sources_checked: 0,
       candidates_found: 0,
+      candidates_discovered: 0,
+      candidates_researched: 0,
+      candidates_filtered: 0,
+      qualification_tiers: { hot: 0, warm: 0, opportunity: 0 },
+      filtered_reasons: {},
       duplicates_skipped: 0,
       errors: [],
       started_at: startedAt,
@@ -375,13 +561,24 @@ export async function runAgent(supabase, ownerId, {
 
   let sourcesChecked = 0;
   let candidatesFound = 0;
+  let candidatesDiscovered = 0;
+  let candidatesResearched = 0;
+  let candidatesFiltered = 0;
   let duplicatesSkipped = 0;
+  const qualificationTiers = { hot: 0, warm: 0, opportunity: 0 };
+  const filteredReasons = {};
   const errors = [];
-  let autoResearchUsed = 0;
   const configuredResearchLimit = effectiveSettings.auto_research_limit === undefined
     || effectiveSettings.auto_research_limit === null
-    ? 4 : Number(effectiveSettings.auto_research_limit);
-  const autoResearchLimit = Math.max(0, Math.min(4, Number.isFinite(configuredResearchLimit) ? configuredResearchLimit : 4));
+    ? 12 : Number(effectiveSettings.auto_research_limit);
+  const autoResearchLimit = Math.max(0, Math.min(20, Number.isFinite(configuredResearchLimit) ? configuredResearchLimit : 12));
+  const researchBudget = {
+    websiteLookups: autoResearchLimit,
+    socialSearches: autoResearchLimit,
+    buyingSearches: autoResearchLimit,
+    homepageAudits: autoResearchLimit,
+  };
+  const runSeenIdentities = new Set();
 
   try {
     const [leadsRes, signalsRes, icp] = await Promise.all([
@@ -389,7 +586,7 @@ export async function runAgent(supabase, ownerId, {
         .select('business_name, phone, phone_normalized, email, website_url, source_url, address, source_type')
         .eq('owner_id', ownerId),
       supabase.from('lead_signals')
-        .select('title, source_type, source_url, website_url, contact_hints, status, dismiss_reason, address, phone_normalized')
+        .select('*')
         .eq('owner_id', ownerId),
       getLatestIcp(supabase, ownerId).catch(() => null),
     ]);
@@ -403,6 +600,12 @@ export async function runAgent(supabase, ownerId, {
     // Includes saved and dismissed signals: dismissed signals must never be
     // resurfaced by later runs.
     for (const signal of signalsRes.data || []) {
+      // Old directory-only inbox records were stored before qualification
+      // existed. Do not let those stale rows permanently suppress a future
+      // researched pass; saved/dismissed/qualified records still deduplicate.
+      const agentSource = ['google_places', 'uganda_directory', 'find_ug', 'nhfr_facilities', 'licensing_lists', 'professional_registers', 'jiji_ug', 'web_search', 'rss_intent'].includes(signal.source_type);
+      const staleUnqualified = signal.status === 'new' && agentSource && !signal.prospect_qualification?.qualified;
+      if (staleUnqualified) continue;
       for (const id of existingSignalIdentities(signal)) existingIdentities.add(id);
     }
 
@@ -410,11 +613,17 @@ export async function runAgent(supabase, ownerId, {
       ? effectiveSettings.sources
       : AGENT_DEFAULT_SETTINGS.sources;
     const maxCandidates = Math.max(1, Number(effectiveSettings.max_candidates) || AGENT_DEFAULT_SETTINGS.max_candidates);
+    // Check direct intent feeds before broad business directories. This stops
+    // Maps volume from starving the higher-value public request sources.
+    const sourcePriority = (source) => source === 'web_search' ? 0 : source === 'rss_intent' ? 1 : 2;
+    const orderedSources = sources.map((source, index) => ({ source, index }))
+      .sort((a, b) => sourcePriority(a.source) - sourcePriority(b.source) || a.index - b.index)
+      .map((item) => item.source);
 
     const defaults = buildDefaultSourceHandlers({ icp, settings: effectiveSettings, fetchImpl, lookup, now, rotation });
     const handlers = { ...defaults, ...(sourceHandlers || {}) };
 
-    for (const source of sources) {
+    for (const source of orderedSources) {
       sourcesChecked += 1;
       const handler = handlers[source];
       if (typeof handler !== 'function') continue;
@@ -441,129 +650,131 @@ export async function runAgent(supabase, ownerId, {
         }
       }
       const candidates = Array.isArray(result?.candidates) ? result.candidates : [];
+      const rawCandidateLimit = Math.min(80, maxCandidates * 2);
+      const pending = [];
       for (const rawCandidate of candidates) {
-        if (candidatesFound >= maxCandidates) break;
+        if (candidatesDiscovered >= rawCandidateLimit) break;
         if (!rawCandidate || typeof rawCandidate !== 'object') continue;
-        let candidate = normalizeCandidate(rawCandidate, { now });
-        if (isExcludedBusiness(candidate.business_name || candidate.title, candidate.category, candidate.source_meta).excluded) {
-          continue;
-        }
+        const candidate = normalizeCandidate(rawCandidate, { now });
+        if (isExcludedBusiness(candidate.business_name || candidate.title, candidate.category, candidate.source_meta).excluded) continue;
 
-        // Small, bounded enrichment pass: look for a likely official site when
-        // Maps/directories omit it, or audit an existing public URL. Results
-        // stay inferred until a human confirms the business/domain match.
-        if (enableAutoResearch && autoResearchUsed < autoResearchLimit) {
-          const candidateName = candidate.business_name || candidate.title;
-          const institution = /\b(hospital|university|ministry|bank|corporation)\b/i.test(`${candidateName} ${candidate.category || ''}`);
-          const hasWebsite = Boolean(candidate.website_url)
-            && !/facebook\.com|instagram\.com|linkedin\.com|tiktok\.com|wa\.me|whatsapp\.com/i.test(candidate.website_url);
-          const hasPhone = Boolean(candidate.phone_normalized || candidate.contact_hints?.phones?.length);
-          const shouldLookup = !hasWebsite && candidateName.length >= 3 && (hasPhone || institution);
-          const shouldAudit = hasWebsite && !candidate.website_audit && (Number(candidate.lead_score) >= 50 || institution);
-          if (shouldLookup || shouldAudit) {
-            autoResearchUsed += 1;
-            const requestFetch = fetchImpl || globalThis.fetch;
-            if (shouldLookup) {
-              const lookupResult = await lookupBusinessWebsite(candidateName, {
-                area: candidate.area || 'Kampala', fetchImpl: requestFetch, lookup, timeoutMs: 1800, now,
-              });
-              const sourceMeta = { ...(rawCandidate.source_meta || {}), website_lookup: lookupResult };
-              if (lookupResult.status === 'candidate_found' && lookupResult.website_url) {
-                let websiteAudit = null;
-                try {
-                  websiteAudit = await runHomepageAudit(lookupResult.website_url, {
-                    fetchImpl: requestFetch, lookup, timeoutMs: 2600,
-                  });
-                } catch { /* keep the likely URL; manual review is still required */ }
-                const lookupEvidence = 'Search found a possible official website; ownership and relevance still need manual confirmation.';
-                candidate = normalizeCandidate({
-                  ...rawCandidate,
-                  website_url: lookupResult.website_url,
-                  website_status: 'exists',
-                  website_lookup: lookupResult,
-                  website_audit: websiteAudit,
-                  source_meta: sourceMeta,
-                  why_matched: [...(Array.isArray(candidate.why_matched) ? candidate.why_matched : []), lookupEvidence,
-                    ...(websiteAudit?.rayaatta_sales_hooks?.signals || [])],
-                }, { now });
-              } else {
-                candidate = normalizeCandidate({
-                  ...rawCandidate,
-                  website_lookup: lookupResult,
-                  source_meta: sourceMeta,
-                }, { now });
-              }
-            } else if (shouldAudit) {
-              try {
-                const websiteAudit = await runHomepageAudit(candidate.website_url, {
-                  fetchImpl: requestFetch, lookup, timeoutMs: 2600,
-                });
-                candidate = normalizeCandidate({
-                  ...rawCandidate,
-                  website_audit: websiteAudit,
-                  why_matched: [...(Array.isArray(candidate.why_matched) ? candidate.why_matched : []),
-                    ...(websiteAudit.rayaatta_sales_hooks?.signals || [])],
-                }, { now });
-              } catch { /* source URL remains available for a manual check */ }
-            }
-          }
-        }
-
-        const identities = candidateIdentities(candidate);
-        if (identities.some((id) => existingIdentities.has(id))) {
+        const initialIdentities = candidateIdentities(candidate);
+        if (initialIdentities.some((id) => existingIdentities.has(id) || runSeenIdentities.has(id))) {
           duplicatesSkipped += 1;
           continue;
         }
-        const row = {
-          owner_id: ownerId,
-          lead_id: null,
-          source_type: candidate.source_type || source,
-          source_name: candidate.source_name || source,
-          source_url: candidate.source_url || null,
-          title: candidate.title || 'Untitled signal',
-          snippet: candidate.snippet || null,
-          contact_hints: candidate.contact_hints || { emails: [], phones: [], whatsapp_links: [], urls: [] },
-          website_url: candidate.website_url || null,
-          website_lookup: candidate.website_lookup || candidate.source_meta?.website_lookup || null,
-          website_audit: candidate.website_audit || null,
-          website_status: candidate.website_gap_status || normalizeWebsiteGapStatus({
-            website_url: candidate.website_url,
-            website_status: candidate.website_status,
-            social_urls: candidate.contact_hints?.social_urls,
-          }),
-          category: candidate.category || null,
-          category_group: candidate.category_group || null,
-          area: candidate.area || null,
-          address: candidate.address || null,
-          phone_normalized: candidate.phone_normalized || null,
-          has_whatsapp: Boolean(candidate.has_whatsapp),
-          last_review_date: candidate.last_review_date || null,
-          source: candidate.source || candidate.source_name || source,
-          license_status: candidate.license_status || null,
-          rating: candidate.rating ?? null,
-          review_count: candidate.review_count ?? null,
-          lead_score: candidate.lead_score ?? null,
-          lead_grade: candidate.lead_grade || null,
-          score_reason_codes: candidate.score_reason_codes || [],
-          score_reasons: candidate.score_reasons || [],
-          signal_date: candidate.signal_date || null,
-          signal_strength: candidate.signal_strength || 'business_prospect',
-          intent_score: candidate.intent_score ?? null,
-          why_matched: candidate.why_matched || [],
-          status: 'new',
-          dismiss_reason: null,
-        };
-        const { error: insertError } = await supabase
-          .from('lead_signals')
-          .insert(row)
-          .select('*')
-          .single();
-        if (insertError) {
-          errors.push(`${source}: could not save candidate.`);
-          continue;
+        for (const id of initialIdentities) runSeenIdentities.add(id);
+        candidatesDiscovered += 1;
+        pending.push({ candidate, initialIdentities });
+      }
+
+      // Research up to three businesses concurrently. This keeps public search
+      // latency from multiplying by every Maps result while preserving ordered,
+      // deterministic persistence and duplicate handling.
+      const researchConcurrency = 3;
+      for (let offset = 0; offset < pending.length && candidatesFound < maxCandidates; offset += researchConcurrency) {
+        const batch = pending.slice(offset, offset + researchConcurrency);
+        const investigations = await Promise.all(batch.map(({ candidate }) => investigateProspectCandidate(candidate, {
+          fetchImpl, lookup, now, enableAutoResearch, researchBudget, researchServices,
+        })));
+
+        for (let index = 0; index < batch.length && candidatesFound < maxCandidates; index += 1) {
+          const { candidate: originalCandidate, initialIdentities } = batch[index];
+          const investigation = investigations[index];
+          let candidate = normalizeCandidate({
+            ...originalCandidate,
+            ...investigation.candidate,
+            // Re-normalisation preserves contact and category shape; explicit
+            // research metadata is reattached below because it is not a source hint.
+          }, { now });
+          candidate.website_lookup = investigation.candidate.website_lookup || null;
+          candidate.website_audit = investigation.candidate.website_audit || null;
+          candidate.website_audit_result = investigation.candidate.website_audit_result || null;
+          candidate.social_research = investigation.candidate.social_research || null;
+          candidate.buying_signal_research = investigation.candidate.buying_signal_research || null;
+          const prospectQualification = qualifyProspect(candidate, { now: now instanceof Date ? now : new Date(now || Date.now()) });
+          candidate.prospect_qualification = prospectQualification;
+          if (investigation.researched || candidate.website_audit || candidate.website_lookup || candidate.social_research || candidate.buying_signal_research) {
+            candidatesResearched += 1;
+          }
+
+          const identities = candidateIdentities(candidate);
+          if (identities.some((id) => existingIdentities.has(id) && !initialIdentities.includes(id))) {
+            duplicatesSkipped += 1;
+            continue;
+          }
+          if (!prospectQualification.qualified) {
+            candidatesFiltered += 1;
+            for (const blocker of prospectQualification.blockers) {
+              const key = blocker.startsWith('A Maps') ? 'website_absence_unverified'
+                : blocker.startsWith('A website') ? 'no_actionable_website_problem'
+                  : blocker.startsWith('The website has not been successfully inspected') ? 'website_audit_not_completed'
+                    : blocker.startsWith('Only one') ? 'insufficient_website_evidence' : 'no_qualifying_buying_signal';
+              filteredReasons[key] = (filteredReasons[key] || 0) + 1;
+            }
+            continue;
+          }
+          const row = {
+            owner_id: ownerId,
+            lead_id: null,
+            source_type: candidate.source_type || source,
+            source_name: candidate.source_name || source,
+            source_url: candidate.source_url || null,
+            title: candidate.title || 'Untitled signal',
+            snippet: candidate.snippet || null,
+            contact_hints: candidate.contact_hints || { emails: [], phones: [], whatsapp_links: [], urls: [] },
+            website_url: candidate.website_url || null,
+            website_lookup: candidate.website_lookup || candidate.source_meta?.website_lookup || null,
+            website_audit: candidate.website_audit || null,
+            website_status: candidate.website_gap_status || normalizeWebsiteGapStatus({
+              website_url: candidate.website_url,
+              website_status: candidate.website_status,
+              social_urls: candidate.contact_hints?.social_urls,
+            }),
+            category: candidate.category || null,
+            category_group: candidate.category_group || null,
+            area: candidate.area || null,
+            address: candidate.address || null,
+            phone_normalized: candidate.phone_normalized || null,
+            has_whatsapp: Boolean(candidate.has_whatsapp),
+            last_review_date: candidate.last_review_date || null,
+            source: candidate.source || candidate.source_name || source,
+            license_status: candidate.license_status || null,
+            rating: candidate.rating ?? null,
+            review_count: candidate.review_count ?? null,
+            lead_score: candidate.lead_score ?? null,
+            lead_grade: candidate.lead_grade || null,
+            score_reason_codes: candidate.score_reason_codes || [],
+            score_reasons: candidate.score_reasons || [],
+            prospect_qualification: prospectQualification,
+            qualification_status: prospectQualification.tier,
+            qualification_score: prospectQualification.score,
+            signal_date: candidate.signal_date || null,
+            signal_strength: prospectQualification.tier === 'hot' ? 'high_intent' : 'medium_intent',
+            intent_score: candidate.intent_score ?? null,
+            why_matched: prospectQualification.reasons.map((reason) => ({
+              label: reason.label, points: reason.points, evidence: reason.evidence,
+              source_url: reason.source_url || null, observed_at: reason.observed_at || null,
+            })),
+            social_research: candidate.social_research || null,
+            buying_signal_research: candidate.buying_signal_research || null,
+            website_audit_result: candidate.website_audit_result || null,
+            status: 'new',
+            dismiss_reason: null,
+          };
+          const { error: insertError } = await supabase
+            .from('lead_signals')
+            .insert(row)
+            .select('*')
+            .single();
+          if (insertError) {
+            errors.push(`${source}: could not save candidate.`);
+            continue;
+          }
+          for (const id of identities) existingIdentities.add(id);
+          candidatesFound += 1;
+          qualificationTiers[prospectQualification.tier] = (qualificationTiers[prospectQualification.tier] || 0) + 1;
         }
-        for (const id of identities) existingIdentities.add(id);
-        candidatesFound += 1;
       }
     }
 
@@ -574,6 +785,11 @@ export async function runAgent(supabase, ownerId, {
       .update({
         sources_checked: sourcesChecked,
         candidates_found: candidatesFound,
+        candidates_discovered: candidatesDiscovered,
+        candidates_researched: candidatesResearched,
+        candidates_filtered: candidatesFiltered,
+        qualification_tiers: qualificationTiers,
+        filtered_reasons: filteredReasons,
         duplicates_skipped: duplicatesSkipped,
         errors,
         finished_at: finishedAt,
@@ -595,6 +811,11 @@ export async function runAgent(supabase, ownerId, {
       .update({
         sources_checked: sourcesChecked,
         candidates_found: candidatesFound,
+        candidates_discovered: candidatesDiscovered,
+        candidates_researched: candidatesResearched,
+        candidates_filtered: candidatesFiltered,
+        qualification_tiers: qualificationTiers,
+        filtered_reasons: filteredReasons,
         duplicates_skipped: duplicatesSkipped,
         errors: failureErrors,
         finished_at: finishedAt,

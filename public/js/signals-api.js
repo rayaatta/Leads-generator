@@ -159,7 +159,7 @@ export const SOURCE_TYPE_LABELS = {
 };
 
 export const WEBSITE_GAP_STATUS_LABELS = {
-  none: 'No website',
+  none: 'Website not listed',
   social_only: 'Social only',
   dead_or_placeholder: 'Dead / placeholder',
   active: 'Active website',
@@ -230,6 +230,7 @@ export function normalizeSettings(raw) {
     enabled: s.enabled ?? s.daily_enabled ?? s.is_enabled ?? false,
     run_time: s.run_time ?? s.preferred_time ?? s.time ?? '09:00',
     max_candidates: Number(s.max_candidates ?? s.max_candidates_per_run ?? 25) || 25,
+    auto_research_limit: Number(s.auto_research_limit ?? 12),
     sources,
     sourcesWasArray: Array.isArray(rawSources),
     raw: s,
@@ -244,7 +245,7 @@ export const DEFAULT_SOURCE_OPTIONS = [
   ['licensing_lists', 'Licensing & association lists (UTB, UHOA, MoES, UGAPRIVI)'],
   ['professional_registers', 'Professional registers (ULS, ICPAU, ERB)'],
   ['jiji_ug', 'Jiji classifieds + local-news searches'],
-  ['web_search', 'Web search & public RSS/Atom feeds'],
+  ['web_search', 'Web search: SearXNG, DuckDuckGo, Bing + optional Exa Free Starter'],
   ['rss_intent', 'Intent keyword feeds'],
 ];
 
